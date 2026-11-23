@@ -1,0 +1,160 @@
+// Opens the app with fixture data (no Pulse, no camera) and saves screenshots, to check the layout.
+// Usage: npx electron scripts/smoke.js <output-dir>
+// - COMPS_SMOKE_HISTORY=<path to a history.json> imports a copy of an old JSON price list, to check the move to SQLite.
+const { app, ipcMain, session } = require('electron');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+// A throwaway data folder, so the smoke run never touches your history or Pulse login.
+const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'comps-smoke-'));
+app.setPath('userData', userData);
+if (process.env.COMPS_SMOKE_HISTORY) fs.copyFileSync(process.env.COMPS_SMOKE_HISTORY, path.join(userData, 'history.json'));
+process.env.COMPS_LINK_PORT = process.env.COMPS_LINK_PORT || '47626'; // clear of a running copy of Comps on 47616
+require('../src/main/main.js');
+const store = require('../src/main/store.js');
+
+const outDir = path.resolve(process.argv[process.argv.length - 1]);
+// Real answers from Pulse's connector for the Japanese Light Dragonite, turned into the card details the window uses.
+const K = require('../src/core/connector.js');
+const recorded = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'test', 'fixtures', 'light-dragonite-connector.json'), 'utf8'));
+const { match } = K.productToMatch(recorded.products[0]);
+const fixture = { ...K.detailsFrom(match, recorded.products), history: recorded.history, fetchedAt: recorded.fetchedAt };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+app.whenReady().then(() => {
+  session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
+  ipcMain.removeHandler('camera:ask');
+  ipcMain.handle('camera:ask', () => ({ ok: true, value: false }));
+});
+
+app.on('browser-window-created', (_event, win) => {
+  win.webContents.on('did-finish-load', async () => {
+    if (!win.webContents.getURL().endsWith('index.html')) return; // the hidden Pulse window
+    const wc = win.webContents;
+    wc.setBackgroundThrottling(false); // keep timers running when the window is hidden or the screen is locked
+    const run = (code) => wc.executeJavaScript(code, true);
+    const key = (keyCode) => {
+      wc.sendInputEvent({ type: 'keyDown', keyCode });
+      wc.sendInputEvent({ type: 'char', keyCode });
+      wc.sendInputEvent({ type: 'keyUp', keyCode });
+    };
+    const shot = async (name) => {
+      await sleep(700); // let the panels fade in and the ladder points settle
+      // capturePage can return the last frame painted, so ask for a fresh one; with the display asleep no frame
+      // comes, so don't wait more than a second for it.
+      wc.invalidate();
+      await run('Promise.race([new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))), new Promise((r) => setTimeout(r, 1000))])');
+      fs.writeFileSync(path.join(outDir, name), (await win.capturePage()).toPNG());
+    };
+    try {
+      await sleep(500);
+      await shot('0-empty.png');
+      await run(`renderLoading(${JSON.stringify(match)}); true;`);
+      await shot('1-loading.png');
+      await run(`
+        state.matches = [${JSON.stringify(match)}, { product_id: 'card:neo4|14/105|Holo|null|null|null', card_name: 'Light Dragonite', set_name: 'Neo Destiny', card_number: '14/105', language: 'English' }];
+        state.selected = 0;
+        state.slugs = { [state.matches[0].product_id]: ${JSON.stringify(fixture.slug)} };
+        state.details = { [state.matches[0].product_id]: ${JSON.stringify(fixture)} };
+        state.condition = 'nm';
+        state.lookup = { id: 'smoke', at: new Date().toISOString(), how: 'search "Light Dragonite JP"' };
+        render();
+        saveLookup();
+        true;
+      `);
+      await shot('2-nm.png');
+      key('3'); // LP, by keyboard
+      await shot('3-lp-key.png');
+      key('1'); // Mint
+      await run(`showTab('grading'); true;`);
+      await shot('4-mint-grading.png');
+      key('4'); // MP: not judged for grading
+      await run(`showTab('market'); true;`);
+      await shot('5-mp-market.png');
+      key('2');
+      await shot('6-nm-market.png');
+      await run(`showTab('trends'); true;`);
+      await shot('7-trends.png');
+      await run(`pickSeries('psa9');
+        const r = document.querySelector('.ch-hover').getBoundingClientRect();
+        document.querySelector('.ch-hover').dispatchEvent(new MouseEvent('mousemove', { clientX: r.left + r.width * 0.62, clientY: r.top + 20, bubbles: true }));
+        true;`);
+      await shot('8-trends-psa9-hover.png');
+      await run(`setPeriod('3m'); true;`);
+      await shot('9-trends-3m.png');
+      await run(`setPeriod('1y'); applyTheme('dark'); showTab('market'); true;`);
+      await shot('10-dark.png');
+      await run(`showTab('trends'); true;`);
+      await shot('11-dark-trends.png');
+      await run(`applyTheme('light'); true;`);
+      if (process.env.COMPS_SMOKE_HISTORY) {
+        await run(`openSaved(state.history[state.history.length - 1]); true;`);
+        await sleep(300);
+        await run(`showTab('market'); true;`);
+        await shot('12b-oldest-saved.png');
+      }
+      // The Whatnot link, called the way the userscript calls it.
+      const token = fs.readFileSync(path.join(userData, 'link-token'), 'utf8').trim();
+      const linkCall = async (method, route, body, code = token) => {
+        const res = await fetch(`http://127.0.0.1:${process.env.COMPS_LINK_PORT}${route}`, {
+          method,
+          headers: { 'X-Comps-Token': code, 'Content-Type': 'application/json' },
+          body: body ? JSON.stringify(body) : undefined,
+        });
+        return { status: res.status, body: await res.json() };
+      };
+      store.recordPrices(match.product_id, 'nm', [{ date: new Date().toISOString().slice(0, 10), value: 129.98 }], 'pulse-market');
+      const link = {
+        ping: await linkCall('GET', '/v1/ping'),
+        wrongCode: await linkCall('GET', '/v1/ping', null, 'not-the-code'),
+        cardWithoutPulse: await linkCall('POST', '/v1/card', { match, grade: 'nm', listing: { title: 'Light Dragonite NM', url: 'https://www.whatnot.com/live/abc' } }),
+        purchase: await linkCall('POST', '/v1/purchase', {
+          kind: 'card', productId: match.product_id, name: 'Light Dragonite', set: match.set_name, number: match.card_number, language: 'Japanese',
+          grade: 'nm', priceGbp: 98.4, listing: 'Light Dragonite No.149 Neo Destiny NM', url: 'https://www.whatnot.com/live/abc',
+        }),
+      };
+      fs.writeFileSync(path.join(outDir, 'link.json'), JSON.stringify(link, null, 2));
+      await run(`showList('bought'); true;`);
+      await shot('13-bought.png');
+      await run(`showLink(); true;`);
+      await shot('14-link.png');
+      await run(`$('dialog').close(); boughtIt(); true;`);
+      await shot('15-bought-it.png');
+      await run(`$('dialog').close(); showList('lookups'); true;`);
+      win.setSize(1120, 760);
+      await shot('12-narrow.png');
+      const checks = await run(`({
+        condition: state.condition,
+        label: document.querySelector('.price-value').textContent,
+        verdict: document.querySelector('#verdict').textContent,
+        rungs: [...document.querySelectorAll('.rung')].map((r) => ({
+          on: r.classList.contains('on'),
+          call: r.querySelector('.pill-v').textContent,
+          points: [...r.querySelectorAll('.pt')].map((p) => ({ cls: p.className, left: p.style.left, text: p.querySelector('.pt-t').textContent })),
+        })),
+        scale: document.querySelector('.lad-scale').textContent,
+        history: document.querySelectorAll('#history-list li').length,
+        openCard: document.querySelector('.card-name') && document.querySelector('.card-name').textContent,
+        savedSales: document.querySelectorAll('#panel-market .sales tr').length,
+        cardLadder: [...document.querySelectorAll('#panel-grading .cl-link')].map((a) => a.href),
+        conditions: [...document.querySelectorAll('.cond small')].map((c) => c.textContent),
+        market: [...document.querySelectorAll('.market-table tbody tr')].map((r) => r.textContent),
+        trends: {
+          chips: [...document.querySelectorAll('.series-chip')].map((c) => c.textContent),
+          rows: [...document.querySelectorAll('.grade-trends tbody tr')].map((r) => r.textContent),
+          facts: [...document.querySelectorAll('#panel-trends .fact')].map((f) => f.textContent),
+          hint: document.querySelector('.price-trend') && document.querySelector('.price-trend').textContent,
+        },
+        overflowX: document.documentElement.scrollWidth > window.innerWidth,
+      })`);
+      fs.writeFileSync(path.join(outDir, 'checks.json'), JSON.stringify(checks, null, 2));
+    } catch (err) {
+      fs.writeFileSync(path.join(outDir, 'error.txt'), String(err && err.stack ? err.stack : err));
+    }
+    app.exit(0);
+  });
+  win.webContents.on('console-message', (e) => {
+    if (e.level === 'warning' || e.level === 'error') fs.appendFileSync(path.join(outDir, 'console.txt'), `${e.level}: ${e.message}\n`);
+  });
+});

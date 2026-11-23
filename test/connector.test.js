@@ -1,0 +1,82 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const K = require('../src/core/connector.js');
+
+// get_product_details for the Japanese Light Dragonite, raw and PSA 9, as Pulse's connector returned them on 23 Nov 2026.
+const RAW = {
+  productId: 'card:neo7_jp|No. 149|Holo|null|null|null',
+  name: 'Light Dragonite',
+  setName: 'Darkness, and to Light...',
+  number: 'No. 149',
+  grading: null,
+  condition: 'nm',
+  marketPrice: 129.98,
+  priceChange7dPercent: 2.02,
+  priceChange30dPercent: 7.82,
+  sales7d: 0,
+  sales30d: 2,
+  url: 'https://pulsetcg.io/cards/light-dragonite-no-149-holo',
+  pricesByCondition: { nm: 129.98, lp: 95.61, mp: 64.62, hp: 45.45 },
+  gradedPopulation: { totalPopulation: 4104, grade10Probability: 0.182, byGrader: { psa: { total: 4104, grade10Probability: 0.182 } } },
+};
+const PSA9 = {
+  productId: 'card:neo7_jp|No. 149|Holo|null|PSA|9',
+  marketPrice: 259.62,
+  priceChange7dPercent: -5.96,
+  priceChange30dPercent: 1,
+  sales7d: 1,
+  sales30d: 3,
+  url: 'https://pulsetcg.io/cards/light-dragonite-no-149-holo-psa-9',
+  pricesByCondition: null,
+};
+const MATCH = { product_id: RAW.productId, card_name: 'Light Dragonite' };
+
+test('reads a card language from its set id', () => {
+  assert.equal(K.languageOf('card:neo7_jp|No. 149|Holo|null|null|null'), 'Japanese');
+  assert.equal(K.languageOf('card:sv2a_jp|149/165|Holo|null|null|null'), 'Japanese');
+  assert.equal(K.languageOf('card:swsh7|215/203|Holo|null|null|null'), 'English');
+});
+
+test('turns a search result into a match and its page slug', () => {
+  const { match, slug } = K.productToMatch(RAW);
+  assert.deepEqual(match, {
+    product_id: RAW.productId,
+    card_name: 'Light Dragonite',
+    set_name: 'Darkness, and to Light...',
+    card_number: 'No. 149',
+    language: 'Japanese',
+    image_url: null,
+  });
+  assert.equal(slug, 'light-dragonite-no-149-holo');
+});
+
+test('asks for the raw card and every slab grade Comps prices', () => {
+  const { raw, slabs } = K.detailIds(MATCH);
+  assert.equal(raw, RAW.productId);
+  assert.equal(slabs.psa9, PSA9.productId);
+  assert.equal(slabs.ace10, 'card:neo7_jp|No. 149|Holo|null|ACE|10');
+  assert.equal(Object.keys(slabs).length, 7);
+});
+
+test('builds prices, market figures and population from product details', () => {
+  const d = K.detailsFrom(MATCH, [PSA9, RAW]);
+  assert.equal(d.prices.lp.value, 95.61);
+  assert.equal(d.prices.nm.lowData, false, 'two sales in 30 days is enough');
+  assert.equal(d.prices.psa9.value, 259.62);
+  assert.equal(d.prices.psa10.value, null, 'grades the connector had nothing for');
+  assert.equal(d.prices.psa10.lowData, true);
+  assert.deepEqual(d.market.psa9, { price: 259.62, change7: -0.0596, change30: 0.01, sales7: 1, sales30: 3 });
+  assert.equal(d.market.hp.price, 45.45, 'raw conditions keep their own price');
+  assert.equal(d.market.hp.change30, 0.0782, 'and share the raw card change');
+  assert.deepEqual(d.pop, { total: 4104, counts: null, gemRate: 0.182 });
+  assert.deepEqual(d.sales, []);
+  assert.equal(d.slug, 'light-dragonite-no-149-holo');
+});
+
+test('copes with a card the connector does not know', () => {
+  const d = K.detailsFrom(MATCH, []);
+  assert.equal(d.prices.nm.value, null);
+  assert.equal(d.market.nm, null);
+  assert.equal(d.pop, null);
+  assert.equal(d.slug, null);
+});

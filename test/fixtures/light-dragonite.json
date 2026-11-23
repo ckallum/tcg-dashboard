@@ -1,0 +1,297 @@
+{
+ "match": {
+  "product_id": "card:neo7_jp|No. 149|Holo|null|null|null",
+  "card_name": "Light Dragonite",
+  "set_name": "Darkness, and to Light...",
+  "card_number": "No. 149",
+  "language": "Japanese",
+  "image_url": null
+ },
+ "prices": {
+  "nm": {
+   "value": 128.69,
+   "lowData": false,
+   "lastSold": "2026-11-15"
+  },
+  "lp": {
+   "value": 95.52,
+   "lowData": false,
+   "lastSold": "2026-11-15"
+  },
+  "mp": {
+   "value": 64.56,
+   "lowData": false,
+   "lastSold": "2026-11-15"
+  },
+  "hp": {
+   "value": 45.53,
+   "lowData": false,
+   "lastSold": "2026-11-15"
+  },
+  "psa10": {
+   "value": 1500.26,
+   "lowData": true,
+   "lastSold": null
+  },
+  "psa9": {
+   "value": 276.08,
+   "lowData": false,
+   "lastSold": null
+  },
+  "psa8": {
+   "value": 175.0,
+   "lowData": false,
+   "lastSold": null
+  },
+  "ace10": {
+   "value": 620.02,
+   "lowData": true,
+   "lastSold": null
+  },
+  "psa7": {
+   "value": 115.05,
+   "lowData": false,
+   "lastSold": null
+  },
+  "psa6": {
+   "value": 88.97,
+   "lowData": false,
+   "lastSold": null
+  }
+ },
+ "pop": {
+  "total": 3934,
+  "counts": {
+   "10": 735,
+   "9": 1520,
+   "8": 980,
+   "7": 420,
+   "6": 180
+  },
+  "gemRate": 0.18683274021352314
+ },
+ "sales": [
+  {
+   "id": "9000",
+   "region": "uk",
+   "graded": false,
+   "grade": "nm",
+   "gbp": 132.0,
+   "date": "2026-11-15",
+   "type": "Fixed price",
+   "title": "Light Dragonite No. 149 Neo Destiny Holo Japanese NM",
+   "url": "https://www.ebay.co.uk/sch/i.html?_nkw=%22Light%20Dragonite%20No.%20149%20Neo%20Destiny%20Holo%20Japanese%20NM%22&LH_Sold=1&LH_Complete=1"
+  },
+  {
+   "id": "9008",
+   "region": "uk",
+   "graded": false,
+   "grade": "hp",
+   "gbp": 81.9,
+   "date": "2026-11-15",
+   "type": "Fixed price",
+   "title": "DMG Light Dragonite NO. 149 Holo Neo Destiny Pokemon Japanese",
+   "url": "https://www.ebay.co.uk/sch/i.html?_nkw=%22DMG%20Light%20Dragonite%20NO.%20149%20Holo%20Neo%20Destiny%20Pokemon%20Japanese%22&LH_Sold=1&LH_Complete=1"
+  },
+  {
+   "id": "9009",
+   "region": "uk",
+   "graded": false,
+   "grade": null,
+   "gbp": 210.0,
+   "date": "2026-11-14",
+   "type": "Auction",
+   "title": "Light Dragonite No. 149 Holo Japanese",
+   "url": "https://www.ebay.co.uk/sch/i.html?_nkw=%22Light%20Dragonite%20No.%20149%20Holo%20Japanese%22&LH_Sold=1&LH_Complete=1"
+  },
+  {
+   "id": "9105",
+   "region": "us",
+   "graded": true,
+   "grade": "psa8",
+   "gbp": 162.55,
+   "date": "2026-11-14",
+   "type": "Auction",
+   "title": "2001 Pokemon Japanese Neo 4 Light Dragonite Holo # 149 PSA 8",
+   "url": "https://www.ebay.co.uk/sch/i.html?_nkw=%222001%20Pokemon%20Japanese%20Neo%204%20Light%20Dragonite%20Holo%20#%20149%20PSA%208%22&LH_Sold=1&LH_Complete=1"
+  },
+  {
+   "id": "9103",
+   "region": "us",
+   "graded": true,
+   "grade": "psa9",
+   "gbp": 287.3,
+   "date": "2026-11-13",
+   "type": "Auction",
+   "title": "2001 POKEMON JAPANESE NEO 4 #149 LIGHT DRAGONITE-HOLO PSA 9",
+   "url": "https://www.ebay.co.uk/sch/i.html?_nkw=%222001%20POKEMON%20JAPANESE%20NEO%204%20#149%20LIGHT%20DRAGONITE-HOLO%20PSA%209%22&LH_Sold=1&LH_Complete=1"
+  },
+  {
+   "id": "9001",
+   "region": "us",
+   "graded": false,
+   "grade": "nm",
+   "gbp": 118.4,
+   "date": "2026-11-12",
+   "type": "Auction",
+   "title": "Pokemon Light Dragonite 149 Japanese Neo 4 Holo Near Mint",
+   "url": "https://www.ebay.co.uk/sch/i.html?_nkw=%22Pokemon%20Light%20Dragonite%20149%20Japanese%20Neo%204%20Holo%20Near%20Mint%22&LH_Sold=1&LH_Complete=1"
+  },
+  {
+   "id": "9006",
+   "region": "us",
+   "graded": false,
+   "grade": "lp",
+   "gbp": 95.5,
+   "date": "2026-11-10",
+   "type": "Fixed price",
+   "title": "Light Dragonite 149 Japanese Neo Destiny Holo LP",
+   "url": "https://www.ebay.co.uk/sch/i.html?_nkw=%22Light%20Dragonite%20149%20Japanese%20Neo%20Destiny%20Holo%20LP%22&LH_Sold=1&LH_Complete=1"
+  },
+  {
+   "id": "9010",
+   "region": "us",
+   "graded": false,
+   "grade": null,
+   "gbp": 300.0,
+   "date": "2026-11-09",
+   "type": "Fixed price",
+   "title": "Light Dragonite 14/105 Neo Destiny Holo NM",
+   "url": "https://www.ebay.co.uk/sch/i.html?_nkw=%22Light%20Dragonite%2014/105%20Neo%20Destiny%20Holo%20NM%22&LH_Sold=1&LH_Complete=1"
+  },
+  {
+   "id": "9300",
+   "region": "us",
+   "graded": true,
+   "grade": "psa7",
+   "gbp": 121.4,
+   "date": "2026-11-09",
+   "type": "Auction",
+   "title": "2001 Pokemon Japanese Neo 4 Light Dragonite Holo #149 PSA 7 NM",
+   "url": "https://www.ebay.co.uk/sch/i.html?_nkw=%222001%20Pokemon%20Japanese%20Neo%204%20Light%20Dragonite%20Holo%20%23149%20PSA%207%20NM%22&LH_Sold=1&LH_Complete=1"
+  },
+  {
+   "id": "9002",
+   "region": "uk",
+   "graded": false,
+   "grade": "nm",
+   "gbp": 125.0,
+   "date": "2026-11-08",
+   "type": "Fixed price",
+   "title": "Light Dragonite #149 Darkness and to Light Japanese Holo NM",
+   "url": "https://www.ebay.co.uk/sch/i.html?_nkw=%22Light%20Dragonite%20#149%20Darkness%20and%20to%20Light%20Japanese%20Holo%20NM%22&LH_Sold=1&LH_Complete=1"
+  },
+  {
+   "id": "9107",
+   "region": "uk",
+   "graded": true,
+   "grade": "ace10",
+   "gbp": 512.2,
+   "date": "2026-11-06",
+   "type": "Auction",
+   "title": "Light Dragonite 149 Japanese ACE 10 Gem Mint",
+   "url": "https://www.ebay.co.uk/sch/i.html?_nkw=%22Light%20Dragonite%20149%20Japanese%20ACE%2010%20Gem%20Mint%22&LH_Sold=1&LH_Complete=1"
+  },
+  {
+   "id": "9106",
+   "region": "uk",
+   "graded": true,
+   "grade": "psa8",
+   "gbp": 175.0,
+   "date": "2026-11-04",
+   "type": "Fixed price",
+   "title": "Light Dragonite 149 Japanese Neo PSA 8 NM-MT",
+   "url": "https://www.ebay.co.uk/sch/i.html?_nkw=%22Light%20Dragonite%20149%20Japanese%20Neo%20PSA%208%20NM-MT%22&LH_Sold=1&LH_Complete=1"
+  },
+  {
+   "id": "9003",
+   "region": "us",
+   "graded": false,
+   "grade": "nm",
+   "gbp": 141.75,
+   "date": "2026-11-02",
+   "type": "Auction",
+   "title": "Japanese Light Dragonite No.149 Neo Destiny Holo Mint",
+   "url": "https://www.ebay.co.uk/sch/i.html?_nkw=%22Japanese%20Light%20Dragonite%20No.149%20Neo%20Destiny%20Holo%20Mint%22&LH_Sold=1&LH_Complete=1"
+  },
+  {
+   "id": "9007",
+   "region": "uk",
+   "graded": false,
+   "grade": "lp",
+   "gbp": 92.0,
+   "date": "2026-11-01",
+   "type": "Auction",
+   "title": "Light Dragonite No. 149 Japanese Holo Lightly Played",
+   "url": "https://www.ebay.co.uk/sch/i.html?_nkw=%22Light%20Dragonite%20No.%20149%20Japanese%20Holo%20Lightly%20Played%22&LH_Sold=1&LH_Complete=1"
+  },
+  {
+   "id": "9100",
+   "region": "us",
+   "graded": true,
+   "grade": "psa10",
+   "gbp": 1414.3,
+   "date": "2026-10-31",
+   "type": "Fixed price",
+   "title": "2001 POKEMON NEO 4 LIGHT DRAGONITE HOLO PSA 10 Japanese Neo Destiny #149",
+   "url": "https://www.ebay.co.uk/sch/i.html?_nkw=%222001%20POKEMON%20NEO%204%20LIGHT%20DRAGONITE%20HOLO%20PSA%2010%20Japanese%20Neo%20Destiny%20#149%22&LH_Sold=1&LH_Complete=1"
+  },
+  {
+   "id": "9004",
+   "region": "uk",
+   "graded": false,
+   "grade": "nm",
+   "gbp": 120.0,
+   "date": "2026-10-28",
+   "type": "Fixed price",
+   "title": "Light Dragonite 149 Neo 4 Japanese Holo Rare NM",
+   "url": "https://www.ebay.co.uk/sch/i.html?_nkw=%22Light%20Dragonite%20149%20Neo%204%20Japanese%20Holo%20Rare%20NM%22&LH_Sold=1&LH_Complete=1"
+  },
+  {
+   "id": "9102",
+   "region": "us",
+   "graded": true,
+   "grade": "psa10",
+   "gbp": 1716.15,
+   "date": "2026-10-26",
+   "type": "Fixed price",
+   "title": "2001 POKEMON JAPANESE NEO 4 #149 LIGHT DRAGONITE-HOLO PSA 10",
+   "url": "https://www.ebay.co.uk/sch/i.html?_nkw=%222001%20POKEMON%20JAPANESE%20NEO%204%20#149%20LIGHT%20DRAGONITE-HOLO%20PSA%2010%22&LH_Sold=1&LH_Complete=1"
+  },
+  {
+   "id": "9104",
+   "region": "uk",
+   "graded": true,
+   "grade": "psa9",
+   "gbp": 286.7,
+   "date": "2026-10-25",
+   "type": "Fixed price",
+   "title": "Light Dragonite No.149 Japanese PSA 9 Mint",
+   "url": "https://www.ebay.co.uk/sch/i.html?_nkw=%22Light%20Dragonite%20No.149%20Japanese%20PSA%209%20Mint%22&LH_Sold=1&LH_Complete=1"
+  },
+  {
+   "id": "9005",
+   "region": "uk",
+   "graded": false,
+   "grade": "nm",
+   "gbp": 129.99,
+   "date": "2026-10-21",
+   "type": "Auction",
+   "title": "Light Dragonite No 149 Japanese Neo Holo NM pack fresh",
+   "url": "https://www.ebay.co.uk/sch/i.html?_nkw=%22Light%20Dragonite%20No%20149%20Japanese%20Neo%20Holo%20NM%20pack%20fresh%22&LH_Sold=1&LH_Complete=1"
+  },
+  {
+   "id": "9101",
+   "region": "uk",
+   "graded": true,
+   "grade": "psa10",
+   "gbp": 1400.0,
+   "date": "2026-10-20",
+   "type": "Auction",
+   "title": "Light Dragonite 149 Japanese Neo 4 PSA 10 Gem Mint",
+   "url": "https://www.ebay.co.uk/sch/i.html?_nkw=%22Light%20Dragonite%20149%20Japanese%20Neo%204%20PSA%2010%20Gem%20Mint%22&LH_Sold=1&LH_Complete=1"
+  }
+ ],
+ "slug": "light-dragonite-no-149-holo",
+ "fetchedAt": "2026-11-21T10:00:00.000Z"
+}

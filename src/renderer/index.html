@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: https:; media-src 'self' blob: mediastream:; style-src 'self'; script-src 'self'; font-src 'self'">
+  <title>TCG Portal</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="theme.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="brand-mark" aria-hidden="true"></span><span class="brand-name">TCG Portal</span></div>
+    <div class="keys" aria-hidden="true">
+      <span><kbd>Space</kbd> scan</span>
+      <span><kbd>1</kbd>&ndash;<kbd>5</kbd> condition</span>
+      <span><kbd>C</kbd> copy</span>
+      <span><kbd>N</kbd> next match</span>
+      <span><kbd>&#8984;K</kbd> search</span>
+    </div>
+    <div class="topbar-right">
+      <div class="theme" role="radiogroup" aria-label="Theme">
+        <button type="button" data-theme-choice="light" title="Light theme">Light</button>
+        <button type="button" data-theme-choice="dark" title="Dark theme">Dark</button>
+        <button type="button" data-theme-choice="system" title="Follow macOS">Auto</button>
+      </div>
+      <span id="fx" class="fx"></span>
+      <button id="link-button" class="pill" type="button" title="Pair the Whatnot Comps script with this app">Whatnot link</button>
+      <button id="pulse-status" class="pill" type="button">Connect Pulse</button>
+    </div>
+  </header>
+
+  <div class="workbench">
+    <aside class="pane queue">
+      <section class="finder">
+        <div class="tabs" role="tablist" aria-label="Find a card">
+          <button type="button" class="tab" data-source="camera">Camera</button>
+          <button type="button" class="tab" data-source="window">Window</button>
+          <button type="button" class="tab" data-source="search">Search</button>
+        </div>
+
+        <div class="source-body" data-for="camera" hidden>
+          <div class="preview">
+            <video id="camera-video" autoplay playsinline muted></video>
+            <div class="preview-empty" id="camera-empty">Starting camera&hellip;</div>
+          </div>
+          <select id="camera-select" class="select" aria-label="Camera"></select>
+          <button id="scan-camera" type="button" class="btn primary wide">Scan card <kbd>Space</kbd></button>
+        </div>
+
+        <div class="source-body" data-for="window" hidden>
+          <div class="preview">
+            <img id="window-preview" alt="">
+            <div class="preview-empty" id="window-empty">Pick a window below</div>
+          </div>
+          <div class="row">
+            <select id="window-select" class="select" aria-label="Window to scan"></select>
+            <button id="window-refresh" type="button" class="btn ghost icon" title="Refresh the window list">&#8635;</button>
+          </div>
+          <button id="scan-window" type="button" class="btn primary wide">Scan window <kbd>Space</kbd></button>
+          <p class="hint">A Whatnot stream or iPhone Mirroring. <kbd>&#8963;</kbd><kbd>&#8997;</kbd><kbd>P</kbd> scans from any app.</p>
+          <div class="notice" id="screen-warning" hidden>
+            TCG Portal needs Screen Recording permission to see other windows.
+            <button id="open-screen-settings" type="button" class="btn ghost small">Open settings</button>
+          </div>
+        </div>
+
+        <div class="source-body" data-for="search" hidden>
+          <form id="search-form" class="search">
+            <input id="search-input" class="input" placeholder="Dragonite 149 JP" autocomplete="off" spellcheck="false">
+            <button type="submit" class="btn primary">Search</button>
+          </form>
+          <p class="hint">Name and card number work best. Add JP for Japanese.</p>
+        </div>
+
+        <p id="status" class="status" aria-live="polite"></p>
+      </section>
+
+      <section class="pricelist">
+        <div class="pane-head">
+          <div class="listtabs" role="tablist" aria-label="List">
+            <button type="button" class="listtab" data-list="lookups">Price list <span id="history-count" class="count"></span></button>
+            <button type="button" class="listtab" data-list="bought">Bought <span id="bought-count" class="count"></span></button>
+          </div>
+          <button id="export" type="button" class="btn ghost small" title="Save this list as a CSV">Export</button>
+        </div>
+        <div id="bought-head" class="bought-head" hidden>
+          <p id="bought-sum" class="bought-sum"></p>
+          <div class="row">
+            <button id="bought-add" type="button" class="btn ghost small">Add</button>
+            <button id="bought-refresh" type="button" class="btn ghost small" title="Fetch today's Pulse price for everything you bought">Refresh</button>
+          </div>
+        </div>
+        <input id="history-filter" class="input filter" placeholder="Filter by name or set" autocomplete="off">
+        <ul id="history-list" class="history-list"></ul>
+        <ul id="bought-list" class="history-list bought-list" hidden></ul>
+      </section>
+    </aside>
+
+    <main class="pane centre">
+      <div id="empty" class="empty">
+        <h1>Price a card</h1>
+        <p class="empty-lede">Scan it with the camera or a stream window, or search by name and number.</p>
+        <ol class="steps">
+          <li><span class="n">1</span><span><b>Connect Pulse</b> once, top right. Scanning asks you to sign in to Pulse's website the first time.</span></li>
+          <li><span class="n">2</span><span>Press <kbd>Space</kbd> to scan, or <kbd>&#8984;K</kbd> to search.</span></li>
+          <li><span class="n">3</span><span>Press <kbd>1</kbd> to <kbd>5</kbd> for the condition. The label price and the grading ladder update together.</span></li>
+        </ol>
+      </div>
+
+      <div id="result" hidden>
+        <section id="card-head" class="card-head"></section>
+        <div id="conditions" class="conditions" role="radiogroup" aria-label="Condition"></div>
+        <section class="grade-it">
+          <div class="section-head">
+            <h2 class="label">Grade it?</h2>
+            <span class="badge">Black Label &middot; 5% off</span>
+          </div>
+          <p id="verdict" class="verdict"></p>
+          <div id="ladder" class="ladder"></div>
+          <p class="legend"><span class="key-dm"></span> 2+ sales in 30 days <span class="key-dm est"></span> fewer &middot; Click a row to price at that condition</p>
+        </section>
+      </div>
+    </main>
+
+    <aside class="pane inspector idle">
+      <div class="itabs" role="tablist" aria-label="Details">
+        <button type="button" class="itab" data-tab="market">Market</button>
+        <button type="button" class="itab" data-tab="grading">Grading</button>
+        <button type="button" class="itab" data-tab="trends">Trends</button>
+      </div>
+      <p id="inspector-empty" class="inspector-empty">Pulse&rsquo;s prices for every grade, the grading tiers and price trends appear here.</p>
+      <div class="ipanel" id="panel-market" data-tab="market" hidden></div>
+      <div class="ipanel" id="panel-grading" data-tab="grading" hidden></div>
+      <div class="ipanel" id="panel-trends" data-tab="trends" hidden></div>
+    </aside>
+  </div>
+
+  <script src="../core/comps.js"></script>
+  <script src="../core/grading.js"></script>
+  <script src="../core/trends.js"></script>
+  <script src="app.js"></script>
+  <dialog id="dialog" class="dialog"></dialog>
+</body>
+</html>
