@@ -1,6 +1,6 @@
 {
   "client_id": "https://ckallum.com/tcg-dashboard/oauth-client.json",
-  "client_name": "Comps",
+  "client_name": "TCG Portal",
   "client_uri": "https://ckallum.com/tcg-dashboard/",
   "redirect_uris": ["http://127.0.0.1:47615/callback"],
   "grant_types": ["authorization_code", "refresh_token"],
