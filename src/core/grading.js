@@ -24,6 +24,9 @@
 
   const round2 = (n) => Math.round(n * 100) / 100;
 
+  const SHARE_NEAREST = 7; // similar cards a raw-to-slab share is the median of
+  const SHARE_MIN = 3; // fewest similar cards an estimate rests on
+
   /** A tier's fee after the discount, in GBP. */
   function tierFee(tier, discount = DISCOUNT) {
     return round2(tier.feeGbp * (1 - discount));
@@ -142,5 +145,53 @@
     return { x: 50 + 44 * Math.max(-1, Math.min(1, r)), pinned: r > 1 ? 'right' : r < -1 ? 'left' : null };
   }
 
-  return { TIERS, DISCOUNT, SCENARIOS, CONDITION_GRADES, tierFee, tierFor, gradingCheck, conditionCheck, ladderScale, ladderPoint };
+  // ---------- Raw prices from slab prices ----------
+
+  /**
+   * What share of a PSA slab's price a raw copy sells for, judged by similar cards.
+   * - pairs: [{ raw, slab }] in GBP, one per other card with both prices.
+   * - value: this card's slab price. The SHARE_NEAREST pairs whose slab price is nearest it, as a multiple, are used:
+   *   cheap slabs are mostly grading cost, so their share runs far lower than an expensive card's.
+   * - Returns { share, n, low, high }: those cards' median raw/slab, how many, and their slab price range;
+   *   null with under SHARE_MIN usable pairs.
+   */
+  function rawShare(pairs, value) {
+    const usable = (pairs || []).filter((p) => p && p.raw > 0 && p.slab > 0);
+    if (!(value > 0) || usable.length < SHARE_MIN) return null;
+    const near = usable
+      .map((p) => ({ ...p, distance: Math.abs(Math.log(p.slab / value)) }))
+      .sort((a, b) => a.distance - b.distance)
+      .slice(0, SHARE_NEAREST);
+    const shares = near.map((p) => p.raw / p.slab).sort((a, b) => a - b);
+    const mid = Math.floor(shares.length / 2);
+    const share = shares.length % 2 ? shares[mid] : (shares[mid - 1] + shares[mid]) / 2;
+    const slabs = near.map((p) => p.slab);
+    return { share, n: near.length, low: Math.min(...slabs), high: Math.max(...slabs) };
+  }
+
+  /**
+   * A raw price for a condition, estimated from this card's slab values, for a card with no raw price.
+   * - condition: a CONDITION_GRADES key; the estimate uses that condition's PSA grades (NM from PSA 7 and 8).
+   * - values: { 10 ... 5 } this card's slab values in GBP, null when missing.
+   * - pairs: { [grade]: [{ raw, slab }] } similar cards' prices at each grade (see rawShare).
+   * - Each grade with a value and enough pairs gives value x share; the estimate is their mean.
+   * - Returns { value, parts: [{ grade, slab, share, n, low, high, value }] }, or null when no grade gives one.
+   */
+  function estimateRaw({ condition, values, pairs }) {
+    const grades = CONDITION_GRADES[condition];
+    if (!grades) return null;
+    const parts = [];
+    for (const g of grades) {
+      const slab = values[g] > 0 ? values[g] : null;
+      const s = slab ? rawShare(pairs && pairs[g], slab) : null;
+      if (s) parts.push({ grade: g, slab, ...s, value: round2(slab * s.share) });
+    }
+    if (!parts.length) return null;
+    return { value: round2(parts.reduce((t, p) => t + p.value, 0) / parts.length), parts };
+  }
+
+  return {
+    TIERS, DISCOUNT, SCENARIOS, CONDITION_GRADES, SHARE_MIN,
+    tierFee, tierFor, gradingCheck, conditionCheck, ladderScale, ladderPoint, rawShare, estimateRaw,
+  };
 });

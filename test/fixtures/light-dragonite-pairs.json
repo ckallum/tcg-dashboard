@@ -1,0 +1,29 @@
+{
+  "note": "Rare Holo PSA 8s and 7s from Darkness, and to Light... (neo7_jp) priced within 3x of Light Dragonite's PSA 8 (£175) and PSA 7 (£115.05), with their raw NM prices, from Pulse's connector (run_market_screen and get_product_details) on 27 Nov 2026.",
+  "nm:8": {
+    "scope": "set", "era": "neo", "rarity": "Rare Holo", "min": 58.33, "max": 525,
+    "pairs": [
+      { "raw": 128.79, "slab": 165.1, "name": "Light Arcanine", "number": "No. 059" },
+      { "raw": 184.56, "slab": 232.68, "name": "Dark Espeon", "number": "No. 196" },
+      { "raw": 37.61, "slab": 78.51, "name": "Dark Ampharos", "number": "No. 181" },
+      { "raw": 296.39, "slab": 400.24, "name": "Dark Gengar", "number": "No. 094" },
+      { "raw": 40.84, "slab": 76.46, "name": "Dark Scizor", "number": "No. 212" },
+      { "raw": 62.94, "slab": 76.08, "name": "Dark Tyranitar", "number": "No. 248" },
+      { "raw": 49.88, "slab": 67.79, "name": "Dark Houndoom", "number": "No. 229" },
+      { "raw": 40.05, "slab": 67.01, "name": "Dark Feraligatr", "number": "No. 160" },
+      { "raw": 35.3, "slab": 61.13, "name": "Dark Typhlosion", "number": "No. 157" }
+    ]
+  },
+  "nm:7": {
+    "scope": "set", "era": "neo", "rarity": "Rare Holo", "min": 38.35, "max": 345.15,
+    "pairs": [
+      { "raw": 128.79, "slab": 146.1, "name": "Light Arcanine", "number": "No. 059" },
+      { "raw": 62.94, "slab": 100, "name": "Dark Tyranitar", "number": "No. 248" },
+      { "raw": 184.56, "slab": 219.1, "name": "Dark Espeon", "number": "No. 196" },
+      { "raw": 49.88, "slab": 55.45, "name": "Dark Houndoom", "number": "No. 229" },
+      { "raw": 35.3, "slab": 47.41, "name": "Dark Typhlosion", "number": "No. 157" },
+      { "raw": 40.84, "slab": 45.23, "name": "Dark Scizor", "number": "No. 212" },
+      { "raw": 296.39, "slab": 334.71, "name": "Dark Gengar", "number": "No. 094" }
+    ]
+  }
+}

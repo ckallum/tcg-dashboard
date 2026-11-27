@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld('api', {
   search: call('pulse:search'),
   details: call('pulse:details'),
   history: call('pulse:history'),
+  pairs: call('pulse:pairs'), // similar cards' prices, for estimating a missing raw price
   fx: call('fx:get'),
   captureSources: call('capture:sources'),
   captureWindow: call('capture:window'),

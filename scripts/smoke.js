@@ -26,6 +26,13 @@ app.whenReady().then(() => {
   session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
   ipcMain.removeHandler('camera:ask');
   ipcMain.handle('camera:ask', () => ({ ok: true, value: false }));
+  // Similar cards' prices for the raw estimate: recorded ones for NM from PSA 8 and 7, none for other grades.
+  const pairs = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'test', 'fixtures', 'light-dragonite-pairs.json'), 'utf8'));
+  ipcMain.removeHandler('pulse:pairs');
+  ipcMain.handle('pulse:pairs', (_e, _match, rarity, grade, condition, value) => ({
+    ok: true,
+    value: pairs[`${condition}:${grade}`] || { scope: 'set', era: 'neo', rarity, min: value / 3, max: value * 3, pairs: [] },
+  }));
 });
 
 app.on('browser-window-created', (_event, win) => {
@@ -152,6 +159,40 @@ app.on('browser-window-created', (_event, win) => {
       await sleep(300);
       own.afterClear = { label: await run(`document.querySelector('.price-value').textContent`), saved: store.ownPrices(match.product_id) };
       fs.writeFileSync(path.join(outDir, 'own.json'), JSON.stringify(own, null, 2));
+      // No raw price on Pulse: NM is estimated from the card's PSA 8 and 7 prices and similar cards'.
+      await run(`
+        const d = JSON.parse(JSON.stringify(state.details[state.matches[0].product_id]));
+        for (const c of ['nm', 'lp', 'mp', 'hp']) d.prices[c] = { value: null, lowData: true, lastSold: null };
+        d.pairs = {};
+        state.details[state.matches[0].product_id] = d;
+        Object.assign(state, { condition: 'nm', gradeInputs: null });
+        showTab('grading');
+        render();
+        true;`);
+      await sleep(400);
+      await shot('21-estimate.png');
+      const texts = (sel) => `[...document.querySelectorAll('${sel}')].map((el) => el.textContent)`;
+      const estimate = {
+        label: await run(`document.querySelector('.price-value').textContent`),
+        title: await run(`document.querySelector('.price-label').textContent`),
+        note: await run(`document.querySelector('.price-note').textContent`),
+        buttons: await run(texts('.cond small')),
+        ladderRaw: await run(texts('.rung-name > span:last-child')),
+        workings: await run(texts('#panel-grading .tiers td')),
+      };
+      // A PSA price typed in Grading is kept as yours.
+      await run(`const i = $('grade-input-5'); i.value = '60'; i.dispatchEvent(new Event('input')); i.dispatchEvent(new Event('change')); true;`);
+      await sleep(400);
+      estimate.psa5 = { saved: store.ownPrices(match.product_id), src: await run(`document.querySelector('label[for=grade-input-5] .src').textContent`) };
+      await shot('22-estimate-psa5.png');
+      key('1'); // Mint: no PSA 10 or 9 comparisons recorded
+      await sleep(400);
+      estimate.mintNote = await run(`document.querySelector('.price-note').textContent`);
+      key('2');
+      await run(`showTab('market'); true;`);
+      await shot('23-estimate-market.png');
+      estimate.market = await run(texts('.market-table tbody tr td:nth-child(2)'));
+      fs.writeFileSync(path.join(outDir, 'estimate.json'), JSON.stringify(estimate, null, 2));
       win.setSize(1120, 760);
       await shot('12-narrow.png');
       const checks = await run(`({

@@ -5,9 +5,20 @@ const C = require('./comps.js');
 const LANGUAGES = { jp: 'Japanese', kr: 'Korean', cn: 'Chinese', tc: 'Chinese', sc: 'Chinese', th: 'Thai', id: 'Indonesian' };
 const THIN = 2; // under this many sales in 30 days, a price is flagged as resting on little data
 
+/** The set id in a Pulse product id ("neo7_jp"). */
+function setIdOf(productId) {
+  return String(productId || '').replace(/^card:/, '').split('|')[0];
+}
+
+/** The era a set belongs to, as the market screen's seriesPrefixes takes it: the set id's leading letters ("neo"). */
+function eraOf(setId) {
+  const m = /^[a-z]+/i.exec(String(setId || ''));
+  return m ? m[0].toLowerCase() : null;
+}
+
 /** A card's language from its Pulse product id: the set id's suffix ("neo7_jp" is Japanese), English without one. */
 function languageOf(productId) {
-  const set = String(productId || '').replace(/^card:/, '').split('|')[0];
+  const set = setIdOf(productId);
   const suffix = set.includes('_') ? set.split('_').pop().toLowerCase() : '';
   return LANGUAGES[suffix] || 'English';
 }
@@ -78,6 +89,7 @@ function marketOf(p) {
  * - pop: PSA { total, counts: null, gemRate }, since the connector has no count per grade; null without PSA data.
  * - sales: always empty, as the connector has no individual eBay listings.
  * - pages: each grade's page on Pulse ({ nm, psa10, ... }); a slab's page lists its sales on other marketplaces.
+ * - rarity: Pulse's rarity name ("Rare Holo"), from the raw card or any slab; null when none says.
  */
 function detailsFrom(match, products) {
   const byId = new Map((products || []).map((p) => [p.productId, p]));
@@ -111,7 +123,37 @@ function detailsFrom(match, products) {
     sales: [],
     slug: rawProduct ? slugFromUrl(rawProduct.url) : null,
     pages,
+    rarity: [rawProduct, ...Object.values(slabs).map((id) => byId.get(id))].map((p) => p && p.rarity).find(Boolean) || null,
   };
 }
 
-module.exports = { languageOf, slugFromUrl, pageUrl, productToMatch, gradeKeyOf, detailIds, marketOf, detailsFrom };
+/**
+ * The market-screen rows (slabs) to price raw: other cards' slabs nearest `value`, as a multiple, closest first.
+ * - self: this card's raw product id, left out; rows without a price are skipped.
+ */
+function nearestSlabs(rows, value, self, count) {
+  return (rows || [])
+    .filter((r) => C.toPrice(r.marketPrice) && C.withGrade(r.productId, null, null) !== self)
+    .map((r) => ({ row: r, distance: Math.abs(Math.log(C.toPrice(r.marketPrice) / value)) }))
+    .sort((a, b) => a.distance - b.distance)
+    .slice(0, count)
+    .map((x) => x.row);
+}
+
+/**
+ * Raw and slab prices for each slab row whose raw card the connector priced: [{ raw, slab, name, number }].
+ * - condition: whose raw price to pair ('nm' or 'lp'); products: get_product_details answers for the raw cards.
+ */
+function slabPairsOf(rows, products, condition) {
+  const byId = new Map((products || []).map((p) => [p.productId, p]));
+  const out = [];
+  for (const r of rows) {
+    const p = byId.get(C.withGrade(r.productId, null, null));
+    if (!p) continue;
+    const raw = C.toPrice(p.pricesByCondition ? p.pricesByCondition[condition] : condition === 'nm' ? p.marketPrice : null);
+    if (raw) out.push({ raw, slab: C.toPrice(r.marketPrice), name: r.name, number: r.number });
+  }
+  return out;
+}
+
+module.exports = { setIdOf, eraOf, languageOf, slugFromUrl, pageUrl, nearestSlabs, slabPairsOf, productToMatch, gradeKeyOf, detailIds, marketOf, detailsFrom };

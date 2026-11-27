@@ -8,6 +8,8 @@ const crypto = require('node:crypto');
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
+const C = require('../core/comps.js');
+const G = require('../core/grading.js');
 const K = require('../core/connector.js');
 
 const CLIENT_ID = 'https://ckallum.com/tcg-dashboard/oauth-client.json';
@@ -304,10 +306,50 @@ async function products(ids) {
   return (body && body.products) || [];
 }
 
+const PAIR_CARDS = 10; // similar cards priced raw for one estimate: get_product_details takes 10 ids
+const PAIRS_KEPT = 6 * 3600 * 1000; // how long similar cards' prices are reused, in ms
+const pairsCache = new Map();
+
+/**
+ * Raw and PSA prices of cards like this one, for estimating its raw price from a slab's (Grading.estimateRaw).
+ * - grade: PSA grade 5 to 10; condition: whose raw price to pair, 'nm' or 'lp'; value: this card's slab price in GBP.
+ * - Similar means the same rarity, with a PSA price between a third and three times value. They come from the
+ *   card's set, or from its era in the same language when the set has fewer than Grading.SHARE_MIN of them.
+ * - Returns { scope: 'set' | 'era', era, rarity, min, max, pairs: [{ raw, slab, name, number }] }; min and max
+ *   bound the slab prices looked at, so a value outside them needs a fresh look.
+ */
+async function slabPairs(match, rarity, grade, condition, value) {
+  const set = K.setIdOf(match.product_id);
+  const era = K.eraOf(set);
+  const min = Math.round((value / 3) * 100) / 100;
+  const max = Math.round(value * 300) / 100;
+  const key = [set, rarity, grade, condition, min, max].join('|');
+  const hit = pairsCache.get(key);
+  if (hit && Date.now() - hit.at < PAIRS_KEPT) return hit.result;
+
+  const screen = { productType: 'cards', gradingCompany: 'PSA', grade: String(grade), price: { min, max }, limit: 50, sortBy: 'price' };
+  if (rarity) screen.rarities = [rarity];
+  let result = { scope: 'set', era, rarity, min, max, pairs: await screenPairs({ ...screen, setIds: [set] }, match, condition, value) };
+  if (result.pairs.length < G.SHARE_MIN && era) {
+    const pairs = await screenPairs({ ...screen, seriesPrefixes: [era], languages: [K.languageOf(match.product_id)] }, match, condition, value);
+    if (pairs.length > result.pairs.length) result = { ...result, scope: 'era', pairs };
+  }
+  pairsCache.set(key, { at: Date.now(), result });
+  return result;
+}
+
+/** Runs one market screen of slabs and prices the nearest PAIR_CARDS of them raw. */
+async function screenPairs(screen, match, condition, value) {
+  const body = await callTool('run_market_screen', screen);
+  const rows = K.nearestSlabs((body && body.rows) || [], value, C.withGrade(match.product_id, null, null), PAIR_CARDS);
+  if (!rows.length) return [];
+  return K.slabPairsOf(rows, await products(rows.map((r) => C.withGrade(r.productId, null, null))), condition);
+}
+
 /** Pulse's price history for one product: [{ date, value }] in GBP over `period` ('7d', '30d', '90d' or '1y'). */
 async function history(productId, period = '1y') {
   const body = await callTool('get_price_history', { productId, period });
   return (body && body.points) || [];
 }
 
-module.exports = { CLIENT_ID, status, signIn, signOut, search, details, products, history, ConnectorError };
+module.exports = { CLIENT_ID, status, signIn, signOut, search, details, products, history, slabPairs, ConnectorError };

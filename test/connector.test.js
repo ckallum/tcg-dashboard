@@ -84,6 +84,28 @@ test("keeps each grade's Pulse page, for checking a slab's sales on other market
   assert.equal(K.pageUrl(null), null);
 });
 
+test("reads a card's set, era and rarity", () => {
+  assert.equal(K.setIdOf('card:neo7_jp|No. 149|Holo|null|null|null'), 'neo7_jp');
+  assert.equal(K.eraOf('neo7_jp'), 'neo');
+  assert.equal(K.eraOf('sv2a_jp'), 'sv');
+  assert.equal(K.eraOf('swsh12pt5'), 'swsh');
+  assert.equal(K.detailsFrom(MATCH, [{ ...RAW, rarity: 'Rare Holo' }]).rarity, 'Rare Holo');
+  assert.equal(K.detailsFrom(MATCH, [RAW, { ...PSA9, rarity: 'Rare Holo' }]).rarity, 'Rare Holo', 'or a slab, when the raw card has none');
+  assert.equal(K.detailsFrom(MATCH, []).rarity, null);
+});
+
+test('prices the slabs nearest a value raw, leaving the card itself out', () => {
+  const row = (id, price, name) => ({ productId: `card:neo7_jp|${id}|Holo|null|PSA|8`, marketPrice: price, name, number: id });
+  const rows = [row('No. 149', 175, 'Light Dragonite'), row('No. 059', 165.1, 'Light Arcanine'), row('No. 094', 400.24, 'Dark Gengar'),
+    row('No. 157', 61.13, 'Dark Typhlosion'), row('No. 999', null, 'Unpriced')];
+  const near = K.nearestSlabs(rows, 175, 'card:neo7_jp|No. 149|Holo|null|null|null', 2);
+  assert.deepEqual(near.map((r) => r.name), ['Light Arcanine', 'Dark Gengar']);
+  const raw = (id, nm, lp) => ({ productId: `card:neo7_jp|${id}|Holo|null|null|null`, marketPrice: nm, pricesByCondition: { nm, lp } });
+  assert.deepEqual(K.slabPairsOf(near, [raw('No. 059', 128.79, 102.05)], 'nm'), [{ raw: 128.79, slab: 165.1, name: 'Light Arcanine', number: 'No. 059' }],
+    'a card the connector had no raw price for is left out');
+  assert.equal(K.slabPairsOf(near, [raw('No. 059', 128.79, 102.05)], 'lp')[0].raw, 102.05);
+});
+
 test('copes with a card the connector does not know', () => {
   const d = K.detailsFrom(MATCH, []);
   assert.equal(d.prices.nm.value, null);

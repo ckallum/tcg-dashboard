@@ -123,13 +123,20 @@ handle('camera:ask', async () => (process.platform === 'darwin' ? systemPreferen
 handle('camera:openSettings', () => shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_Camera'));
 // Sold prices you type in for a raw card (from Ungraded, say); each call answers with all of the card's, oldest first.
 handle('own:list', (cardId) => store.ownPrices(String(cardId)));
+// Similar cards' raw and PSA prices, for estimating a raw price the card lacks from its slab prices.
+handle('pulse:pairs', (match, rarity, grade, condition, value) => {
+  if (!match || typeof match.product_id !== 'string') throw new Error('A card match is needed');
+  if (![5, 6, 7, 8, 9, 10].includes(grade) || !['nm', 'lp'].includes(condition) || !(value > 0)) throw new Error('Not a slab to estimate from');
+  return connector.slabPairs(match, typeof rarity === 'string' ? rarity : null, grade, condition, value);
+});
 handle('own:set', (cardId, grade, gbp) => {
-  if (!C.CONDITIONS.includes(grade)) throw new Error('A sold price is for NM, LP, MP or HP');
+  if (!C.GRADES.includes(grade)) throw new Error('A sold price is for a condition or a slab grade');
   if (!(typeof gbp === 'number' && gbp > 0 && gbp < 1e7)) throw new Error('Type a price in pounds');
   store.setOwnPrice(String(cardId), grade, Math.round(gbp * 100) / 100, new Date().toISOString().slice(0, 10));
   return store.ownPrices(String(cardId));
 });
 handle('own:clear', (cardId, grade) => {
+  if (!C.GRADES.includes(grade)) throw new Error('A sold price is for a condition or a slab grade');
   store.clearOwnPrice(String(cardId), grade, C.ownSince());
   return store.ownPrices(String(cardId));
 });

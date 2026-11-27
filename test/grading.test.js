@@ -110,3 +110,26 @@ test('keeps a readable ladder scale when there are few or small profits', () => 
   assert.equal(G.ladderScale([120, -90, 100]), 150);
   assert.equal(G.ladderScale([60000]), 70000, 'past the steps, rounds up to £5,000');
 });
+
+// Similar cards' raw and PSA prices for the Japanese Light Dragonite, recorded from Pulse on 27 Nov 2026.
+const PAIRS = require('./fixtures/light-dragonite-pairs.json');
+
+test('judges the raw share of a slab from the similar cards priced nearest it', () => {
+  const s = G.rawShare(PAIRS['nm:8'].pairs, 175);
+  assert.equal(s.n, 7, 'the seven nearest of nine');
+  assert.equal(Math.round(s.share * 1000) / 1000, 0.741, "Dark Gengar's 74% is the middle share");
+  assert.deepEqual([s.low, s.high], [67.79, 400.24], 'the two cheapest PSA 8s are furthest from £175');
+  assert.equal(G.rawShare(PAIRS['nm:8'].pairs.slice(0, 2), 175), null, 'two cards are too few');
+  assert.equal(G.rawShare([{ raw: 10, slab: 20 }, { raw: 0, slab: 20 }, { raw: 10, slab: null }, { raw: 30, slab: 40 }], 30), null, 'unpriced pairs do not count');
+});
+
+test('estimates a raw price from the PSA grades its condition usually gets', () => {
+  const pairs = { 8: PAIRS['nm:8'].pairs, 7: PAIRS['nm:7'].pairs };
+  const nm = G.estimateRaw({ condition: 'nm', values: { 8: 175, 7: 115.05 }, pairs });
+  assert.deepEqual(nm.parts.map((p) => [p.grade, p.value]), [[8, 129.59], [7, 101.42]]);
+  assert.equal(nm.value, 115.51, 'the mean of the two; Pulse priced the card itself at £129.98 NM');
+  const only8 = G.estimateRaw({ condition: 'nm', values: { 8: 175, 7: null }, pairs });
+  assert.equal(only8.value, 129.59, 'a grade without a value is left out');
+  assert.equal(G.estimateRaw({ condition: 'mint', values: { 10: 1500, 9: 260 }, pairs }), null, 'no PSA 10 or 9 comparisons');
+  assert.equal(G.estimateRaw({ condition: 'mp', values: {}, pairs }), null, 'MP has no grades mapped');
+});

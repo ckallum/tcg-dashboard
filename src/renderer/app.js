@@ -148,11 +148,24 @@ async function loadOwn(match) {
   }
 }
 
+/** This card's PSA 10 to 5 values: yours, else its saved eBay sales, else Pulse's; { 10: { value, source, count, day } }. */
+function slabsOf(details) {
+  const own = ownNow();
+  return Object.fromEntries(G.SCENARIOS.map((g) => {
+    const mine = own[`psa${g}`];
+    return [g, mine ? { value: mine.gbp, source: 'own', count: 0, day: mine.day } : C.slabValue(details.sales, `psa${g}`, priceOf(details, `psa${g}`).value)];
+  }));
+}
+
+/** The raw price similar cards are compared on, for a condition's estimate: LP's for LP, NM's for Mint and NM. */
+const pairedAs = (cond) => (cond === 'lp' ? 'lp' : 'nm');
+const pairsKey = (cond, grade) => `${pairedAs(cond)}:${grade}`;
+
 /**
- * A condition's label price, rounded: your sold price, else the eBay suggestion, else Pulse's price.
+ * A condition's label price from a price found for it, rounded: your sold price, else the eBay suggestion, else Pulse's.
  * - Returns { value, from: 'own' | 'ebay' | 'pulse' | null, own: { gbp, day } when from is 'own' }.
  */
-function labelFor(sell, details, cond) {
+function knownLabel(sell, details, cond) {
   const own = ownNow()[pricedAs(cond)];
   if (own) return { value: C.roundLabel(own.gbp), from: 'own', own };
   const chosen = sell[pricedAs(cond)];
@@ -161,24 +174,66 @@ function labelFor(sell, details, cond) {
   return pulse ? { value: C.roundLabel(pulse), from: 'pulse' } : { value: null, from: null };
 }
 
+/**
+ * A raw price for a condition estimated from the card's PSA values (Grading.estimateRaw), or null.
+ * - Uses the similar cards loadPairs fetched; each part also says where they came from (scope 'set' or 'era').
+ */
+function estimateFor(details, cond) {
+  const grades = G.CONDITION_GRADES[cond];
+  if (!grades) return null;
+  const found = details.pairs || {};
+  const slabs = slabsOf(details);
+  const estimate = G.estimateRaw({
+    condition: cond,
+    values: Object.fromEntries(G.SCENARIOS.map((g) => [g, slabs[g].value])),
+    pairs: Object.fromEntries(grades.map((g) => [g, (found[pairsKey(cond, g)] || {}).pairs || []])),
+  });
+  if (!estimate) return null;
+  return { ...estimate, parts: estimate.parts.map((p) => ({ ...p, scope: found[pairsKey(cond, p.grade)].scope, own: slabs[p.grade].source === 'own' })) };
+}
+
+/**
+ * A condition's label price: one found for it (knownLabel), else an estimate from the card's PSA values.
+ * - An estimate has from 'estimate' and carries { value, parts } as `estimate`.
+ * - Mint that its PSA 10 and 9 can't estimate takes NM's estimate, marked asNm, as it takes NM's price otherwise.
+ */
+function labelFor(sell, details, cond) {
+  const known = knownLabel(sell, details, cond);
+  if (known.value !== null) return known;
+  const estimate = estimateFor(details, cond);
+  if (estimate) return { value: C.roundLabel(estimate.value), from: 'estimate', estimate };
+  if (cond === 'mint') {
+    const nm = labelFor(sell, details, 'nm');
+    if (nm.from === 'estimate') return { ...nm, asNm: true };
+  }
+  return known;
+}
+
+/** Whether similar cards' prices are still on their way for a condition's estimate. */
+function estimating(details, cond) {
+  const found = details.pairs || {};
+  return (G.CONDITION_GRADES[cond] || []).some((g) => found[pairsKey(cond, g)] === null);
+}
+
 /** Everything the result panels show, worked out from the current card, condition and your edits. */
 function computeView() {
   const { match, details } = current();
   const sell = Object.fromEntries(C.CONDITIONS.map((c) => [c, C.sellComps(details.sales, match, c)]));
   const chosen = sell[pricedAs(state.condition)];
-  const label = labelFor(sell, details, state.condition);
-  const slabs = Object.fromEntries(G.SCENARIOS.map((g) => [g, C.slabValue(details.sales, `psa${g}`, priceOf(details, `psa${g}`).value)]));
+  const labels = Object.fromEntries(UI_CONDITIONS.map((c) => [c, labelFor(sell, details, c)]));
+  const label = labels[state.condition];
+  const slabs = slabsOf(details);
   const inputs = state.gradeInputs || { raw: label.value, ...Object.fromEntries(G.SCENARIOS.map((g) => [g, slabs[g].value])) };
   const values = Object.fromEntries(G.SCENARIOS.map((g) => [g, inputs[g]]));
   const grading = G.gradingCheck({ rawGbp: inputs.raw, values, gbpPerUsd: state.fx.rate, pop: details.pop });
   // Each condition on the ladder at its own raw price; the one you're on uses your edited raw price.
   const ladder = Object.fromEntries(Object.keys(G.CONDITION_GRADES).map((c) => [c, G.conditionCheck({
-    rawGbp: c === state.condition ? inputs.raw : labelFor(sell, details, c).value,
+    rawGbp: c === state.condition ? inputs.raw : labels[c].value,
     values,
     gbpPerUsd: state.fx.rate,
     condition: c,
   })]));
-  return { match, details, sell, chosen, label, slabs, inputs, grading, ladder };
+  return { match, details, sell, chosen, labels, label, slabs, inputs, grading, ladder };
 }
 
 // ---------- Theme ----------
@@ -703,6 +758,49 @@ function render() {
   renderGrading(v);
   renderTrends(v);
   renderHistory();
+  loadPairs(v);
+}
+
+let pairsTimer = null;
+
+/**
+ * For each of Mint, NM and LP with no price, fetches similar cards' raw and PSA prices at the grades it maps to,
+ * so estimateFor can work its price out; redraws as they arrive.
+ * - details.pairs[key] is null while loading. A slab value outside the price range a fetch covered fetches again.
+ */
+function loadPairs(v) {
+  const d = v.details;
+  d.pairs = d.pairs || {};
+  const pid = v.match.product_id;
+  for (const [cond, grades] of Object.entries(G.CONDITION_GRADES)) {
+    if (knownLabel(v.sell, d, cond).value !== null) continue;
+    for (const g of grades) {
+      const value = v.slabs[g].value;
+      const key = pairsKey(cond, g);
+      const have = d.pairs[key];
+      if (!(value > 0) || have === null || (have && value >= have.min && value <= have.max)) continue;
+      d.pairs[key] = null;
+      call(api.pairs, v.match, d.rarity || null, g, pairedAs(cond), value)
+        .then((res) => { d.pairs[key] = res; })
+        .catch(() => { d.pairs[key] = { scope: null, min: value, max: value, pairs: [] }; })
+        .finally(() => {
+          if (!hasResult() || current().match.product_id !== pid) return;
+          clearTimeout(pairsTimer);
+          pairsTimer = setTimeout(redrawWhenIdle, 80);
+        });
+    }
+  }
+}
+
+/** Redraws after data arrives, waiting while you type in a field it would replace. */
+function redrawWhenIdle() {
+  const typing = document.activeElement && document.activeElement.closest('#result input, .inspector input');
+  if (typing) {
+    pairsTimer = setTimeout(redrawWhenIdle, 400);
+    return;
+  }
+  render();
+  saveLookup();
 }
 
 function setCondition(c) {
@@ -740,6 +838,11 @@ function priceBlock({ label, chosen, details, match }) {
   if (label.from === 'own') {
     note = `Your ${state.condition === 'mint' ? 'NM ' : ''}sold price, ${money(label.own.gbp)} on ${fmtDate(label.own.day)}, rounded`
       + (pulse ? `. Pulse: ${money(pulse)}` : '');
+  } else if (label.from === 'estimate') {
+    cls += ' fallback';
+    title = `${name} label price, estimated`;
+    const parts = label.estimate.parts;
+    note = `${label.asNm ? "NM's estimate: s" : 'S'}imilar cards sell raw for ${parts.map((p) => `${pct(p.share)} of PSA ${p.grade}`).join(' and ')}. Pulse has no ${soldAs} price; see Grading.`;
   } else if (label.from === 'ebay') {
     note = `Median of ${plural(chosen.basis, `${state.condition === 'mint' ? 'NM ' : ''}eBay sale`)}`
       + (chosen.basis > 1 ? ` · ${wholeGbp(chosen.low)} to ${wholeGbp(chosen.high)}` : '');
@@ -748,7 +851,7 @@ function priceBlock({ label, chosen, details, match }) {
   } else {
     cls += ' none';
     title = name;
-    note = 'Pulse has no price for this yet';
+    note = noPriceNote(details, state.condition);
   }
   countTo(value, label.value);
   return h('div', { class: cls },
@@ -764,6 +867,16 @@ function priceBlock({ label, chosen, details, match }) {
         label.value === null ? null : h('button', { id: 'copy', class: 'btn small', type: 'button', onclick: copyPrice }, 'Copy price', h('kbd', null, 'C')),
         label.value === null ? null : h('button', { class: 'btn small', type: 'button', onclick: boughtIt, title: 'Log what you paid for this card' }, 'Bought it'),
         h('button', { class: 'btn small', type: 'button', onclick: editOwn, title: 'Price this condition from a sold price you found, such as one on Ungraded' }, 'Your price', h('kbd', null, 'E'))));
+}
+
+/** Why a condition has no label price, and what would give it one. */
+function noPriceNote(details, cond) {
+  const grades = G.CONDITION_GRADES[cond];
+  if (!grades) return 'Pulse has no price for this yet.';
+  if (estimating(details, cond)) return 'No price on Pulse. Estimating one from its PSA prices\u2026';
+  const slabs = slabsOf(details);
+  if (!grades.some((g) => slabs[g].value)) return `No price on Pulse. Add a PSA ${grades.join(' or ')} price under Grading to estimate one.`;
+  return `No price on Pulse, and too few similar cards with PSA ${grades.join(' or ')} prices to estimate one.`;
 }
 
 /** The form that takes a sold price you found for the condition on screen (Mint shares NM's). */
@@ -835,9 +948,10 @@ async function changeOwn(write, done) {
     return;
   }
   state.editingOwn = false;
-  // Your grading edits keep their slab values but follow the new raw price.
-  if (state.gradeInputs) state.gradeInputs = { ...state.gradeInputs, raw: computeView().label.value };
+  state.gradeInputs = null; // what was typed is saved now, so the saved prices take over
+  const focused = document.activeElement && document.activeElement.id; // Tab moves on before this save lands
   render();
+  if (focused && $(focused)) $(focused).focus();
   saveLookup();
   setStatus(done);
 }
@@ -884,7 +998,8 @@ function renderConditions({ sell, details }) {
     el.classList.toggle('active', on);
     el.setAttribute('aria-checked', String(on));
     const { value: price, from } = labelFor(sell, details, c);
-    count.textContent = price === null ? 'no price' : c === 'mint' ? `${fmtLabel(price)} · NM` : from === 'own' ? `${fmtLabel(price)} · yours` : fmtLabel(price);
+    const mark = { own: ' · yours', estimate: ' · est.' }[from] || (c === 'mint' ? ' · NM' : '');
+    count.textContent = price === null ? 'no price' : `${fmtLabel(price)}${mark}`;
   }
 }
 
@@ -928,7 +1043,7 @@ function renderLadder(v) {
     const on = check.condition === state.condition;
     r.el.classList.toggle('on', on);
     r.el.setAttribute('aria-pressed', String(on));
-    r.raw.textContent = check.raw === null ? 'No raw price' : `Raw ${money(check.raw)}`;
+    r.raw.textContent = check.raw === null ? 'No raw price' : `Raw ${money(check.raw)}${v.labels[check.condition].from === 'estimate' && !(on && state.gradeInputs) ? ' est.' : ''}`;
     const [cls, text] = LADDER_CALL[check.verdict];
     r.pill.className = `pill-v ${cls}`;
     r.pill.textContent = text(high);
@@ -945,7 +1060,7 @@ function renderLadder(v) {
       }
       const { x, pinned } = G.ladderPoint(profit, scale);
       // Hollow when the value rests on under 2 sales in 30 days (and you haven't typed your own).
-      const estimate = v.slabs[g].source !== 'eBay' && priceOf(v.details, `psa${g}`).lowData && v.inputs[g] === v.slabs[g].value;
+      const estimate = v.slabs[g].source === 'Pulse' && priceOf(v.details, `psa${g}`).lowData && v.inputs[g] === v.slabs[g].value;
       p.el.className = ['pt', profit >= 0 ? 'gain' : 'loss', g === low ? 'below' : '', estimate ? 'est' : '',
         pinned ? `pin-${pinned}` : '', x < 16 ? 'at-start' : x > 84 ? 'at-end' : ''].filter(Boolean).join(' ');
       p.el.style.left = `${x}%`;
@@ -972,9 +1087,14 @@ function renderMarket(v) {
   const change = (x) => (x === null || x === undefined ? h('span', { class: 'muted' }, '–') : h('span', { class: T.changeDirection(x) }, T.changeLabel(x)));
   const count = (x) => (x === null || x === undefined ? h('span', { class: 'muted' }, '–') : String(x));
   const link = (g) => h('a', { class: 'cl-link', href: C.cardLadderUrl(match, g), target: '_blank', title: `${C.GRADE_LABELS[g]} sales on Card Ladder, in your browser` }, '↗');
+  const own = ownNow();
   const price = (g) => {
     const p = priceOf(details, g);
-    return p.value === null ? h('span', { class: 'muted' }, '–') : money(p.value);
+    if (p.value !== null) return money(p.value);
+    if (own[g]) return h('span', { class: 'muted', title: 'Your price; Pulse has none' }, `${money(own[g].gbp)} yours`);
+    const l = v.labels[g];
+    if (l && l.from === 'estimate') return h('span', { class: 'muted', title: 'Estimated from its PSA prices; Pulse has none' }, `${money(l.value)} est.`);
+    return h('span', { class: 'muted' }, '–');
   };
   const rawFigures = market.nm || null;
   const group = (label, m) => h('tr', { class: 'group' },
@@ -1028,6 +1148,7 @@ function renderMarket(v) {
 
 function renderGrading(v) {
   const srcText = (s, g) => {
+    if (s.source === 'own') return `Yours \u00b7 ${fmtDate(s.day)}`;
     if (s.source === 'eBay') return `eBay \u00d7${s.count}`;
     if (s.source !== 'Pulse') return 'no data';
     const m = v.details.market && v.details.market[`psa${g}`];
@@ -1048,15 +1169,16 @@ function renderGrading(v) {
       value: v.inputs[key] === null || v.inputs[key] === undefined ? '' : String(Math.round(v.inputs[key] * 100) / 100),
       'data-key': key,
       oninput: onGradeInput,
+      onchange: onGradeCommit,
     }),
     h('span', { class: 'src-links' }, links),
   ];
   fill($('panel-grading'),
     h('div', { class: 'panel-block' },
       h('h3', { class: 'panel-title' }, 'Your numbers'),
-      h('p', { class: 'panel-sub' }, 'The ladder uses these; type a figure in to use it. The links open sales in your browser: Card Ladder for every grade, Ungraded for raw copies, and each slab\'s Pulse page, whose Other marketplaces tab lists its Alt, Goldin and Fanatics Collect sales.'),
+      h('p', { class: 'panel-sub' }, 'The ladder uses these. The links open sales in your browser: Card Ladder for every grade, Ungraded for raw copies, and each slab\'s Pulse page, whose Other marketplaces tab lists its Alt, Goldin and Fanatics Collect sales. A price you type in is kept with the card for 30 days, and used in place of Pulse\'s.'),
       h('div', { class: 'inputs' },
-        field('raw', pricedAs(state.condition), `Raw ${COND_LABEL[state.condition]}`, { own: 'Yours', ebay: 'eBay' }[v.label.from] || 'Pulse', [
+        field('raw', pricedAs(state.condition), `Raw ${COND_LABEL[state.condition]}`, { own: 'Yours', ebay: 'eBay', estimate: 'Estimate' }[v.label.from] || 'Pulse', [
           cardLadder(pricedAs(state.condition), `Raw ${COND_LABEL[state.condition]}`),
           link(C.ungradedUrl(v.match), 'Ungraded', 'Sold copies of this card on Ungraded, in every condition, in your browser'),
         ]),
@@ -1064,9 +1186,37 @@ function renderGrading(v) {
           cardLadder(`psa${g}`, `PSA ${g}`),
           link(pages[`psa${g}`], 'Pulse', `The PSA ${g} on Pulse; its Other marketplaces tab lists sales on Alt, Goldin and Fanatics Collect`),
         ]))),
-      h('button', { id: 'reset-inputs', class: 'btn ghost small reset', type: 'button', hidden: !state.gradeInputs, onclick: resetInputs }, 'Reset to market values')),
+      h('button', { id: 'reset-inputs', class: 'btn ghost small reset', type: 'button', hidden: !state.gradeInputs && !ownShown().length, onclick: resetInputs }, "Reset to Pulse's prices")),
+    estimateBlock(v),
     h('div', { class: 'panel-block', id: 'grade-tiers' }));
   renderTiers(v);
+}
+
+/** The grades of your prices that the Grading tab shows: the condition you're on and PSA 10 to 5. */
+function ownShown() {
+  const own = ownNow();
+  return [pricedAs(state.condition), ...G.SCENARIOS.map((g) => `psa${g}`)].filter((g) => own[g]);
+}
+
+/** How the condition's raw price was estimated from its PSA prices, when it was; null otherwise. */
+function estimateBlock(v) {
+  if (v.label.from !== 'estimate') return null;
+  const { match, details } = v;
+  const name = COND_LABEL[state.condition];
+  const kind = details.rarity ? `${details.rarity} cards` : 'cards';
+  const where = (p) => (p.scope === 'era' ? `${match.language} ${kind} of the same era` : `${kind} in ${match.set_name}`);
+  return h('div', { class: 'panel-block' },
+    h('h3', { class: 'panel-title' }, `Raw ${name} estimate`),
+    h('p', { class: 'panel-sub' }, `Pulse has no raw ${C.GRADE_LABELS[pricedAs(state.condition)]} price, so the label price is this card's PSA prices times the share of a slab's price that similar cards' raw copies sell for. Similar cards have the same rarity and sell for about as much as slabs.`
+      + (v.label.asNm ? " Too few similar cards have PSA 10 or 9 prices to estimate Mint from, so it's priced as NM." : '')),
+    h('table', { class: 'tiers' },
+      h('tbody', null,
+        v.label.estimate.parts.map((p) => h('tr', null,
+          h('td', null, `PSA ${p.grade} ${money(p.slab)}${p.own ? ' (yours)' : ''} \u00d7 ${pct(p.share)}`,
+            h('span', { class: 'sub' }, `The middle share of ${p.n} ${where(p)}, with PSA ${p.grade}s at ${wholeGbp(p.low)}\u2013${wholeGbp(p.high)}`)),
+          h('td', null, money(p.value)))),
+        v.label.estimate.parts.length > 1 ? h('tr', null, h('td', null, h('b', null, 'Their mean')), h('td', null, h('b', null, money(v.label.estimate.value)))) : null)),
+    h('p', { class: 'footnote' }, 'Type a raw price above, from Ungraded say, to use that instead.'));
 }
 
 function onGradeInput(e) {
@@ -1080,12 +1230,30 @@ function onGradeInput(e) {
   saveLookup();
 }
 
+/** Saves a figure typed in Grading as your price for that grade (the raw one for the condition you're on). */
+function onGradeCommit(e) {
+  const key = e.target.dataset.key;
+  const grade = key === 'raw' ? pricedAs(state.condition) : `psa${key}`;
+  const name = C.GRADE_LABELS[grade];
+  const value = e.target.value === '' ? null : Number(e.target.value);
+  if (value === null) changeOwn((cardId) => call(api.ownClear, cardId, grade), `Back to Pulse's ${name} price.`);
+  else if (value > 0) changeOwn((cardId) => call(api.ownSet, cardId, grade, value), `Kept your ${name} price of ${money(value)} for 30 days.`);
+}
+
+/** Drops your prices for the grades Grading shows, and any edits being typed. */
 function resetInputs() {
+  const grades = ownShown();
   state.gradeInputs = null;
-  const v = computeView();
-  renderLadder(v);
-  renderGrading(v);
-  saveLookup();
+  if (!grades.length) {
+    render();
+    saveLookup();
+    return;
+  }
+  changeOwn(async (cardId) => {
+    let points = state.own.points;
+    for (const g of grades) points = await call(api.ownClear, cardId, g);
+    return points;
+  }, "Back to Pulse's prices.");
 }
 
 function renderTiers({ grading, details, ladder, inputs }) {
@@ -1171,7 +1339,7 @@ function trendSeries(v) {
       refName: psa ? 'Ladder value' : 'Pulse now',
       market: market[g] || null,
       sales: v.details.sales.filter((x) => x.graded && x.grade === g),
-      own: [],
+      own: mine.filter((p) => p.grade === g),
     };
   });
   return [raw, ...slabs].filter((x) => x.price !== null || x.sales.length || x.own.length);
@@ -1348,7 +1516,7 @@ function historyChart(series, points, width) {
       h('span', { class: 'k-line' }, 'Pulse price'),
       series.ref ? h('span', { class: 'k-ref' }, series.refName) : null,
       sales.length ? h('span', { class: 'k-uk' }, 'Saved eBay sale') : null,
-      own.length ? h('span', { class: 'k-own' }, 'Your sold price') : null));
+      own.length ? h('span', { class: 'k-own' }, 'Your price') : null));
 }
 
 /** A small line of a grade's price over the window, coloured by which way it went. */
