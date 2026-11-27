@@ -81,6 +81,24 @@ test('records prices once per card, grade, day and source', () => {
   store.close();
 });
 
+test('keeps the sold prices you type in, and clears the ones in use', () => {
+  store.open(tempDir(), ':memory:');
+  store.setOwnPrice(RAW_ID, 'nm', 110, '2026-09-01');
+  store.setOwnPrice(RAW_ID, 'nm', 118, '2026-11-26');
+  store.setOwnPrice(RAW_ID, 'nm', 121.5, '2026-11-26');
+  store.setOwnPrice(RAW_ID, 'lp', 90, '2026-11-26');
+  store.recordPrices(RAW_ID, 'nm', [{ date: '2026-11-26', value: 129.98 }], 'pulse-market');
+  assert.deepEqual(store.ownPrices(RAW_ID), [
+    { grade: 'nm', day: '2026-09-01', gbp: 110 },
+    { grade: 'lp', day: '2026-11-26', gbp: 90 },
+    { grade: 'nm', day: '2026-11-26', gbp: 121.5 },
+  ], 'one a day, the later replacing the earlier, and none of Pulse\'s');
+  assert.equal(store.clearOwnPrice(RAW_ID, 'nm', '2026-10-28'), 1);
+  assert.deepEqual(store.ownPrices(RAW_ID).map((p) => `${p.grade} ${p.day}`), ['nm 2026-09-01', 'lp 2026-11-26'], 'older prices stay as a record');
+  assert.equal(store.prices(RAW_ID, 'nm').length, 2, "Pulse's price is untouched");
+  store.close();
+});
+
 test('exports the price list as CSV, oldest first', () => {
   store.open(tempDir(), ':memory:');
   store.upsert(entry('b', '2026-11-21T10:00:00Z', { card: { name: 'Mega Darkrai ex, "gold"', set: 'Abyss Eye', number: '118/081' } }));

@@ -14,6 +14,7 @@
   const GRADE_LABELS = { nm: 'NM', lp: 'LP', mp: 'MP', hp: 'HP', psa10: 'PSA 10', psa9: 'PSA 9', psa8: 'PSA 8', psa7: 'PSA 7', psa6: 'PSA 6', psa5: 'PSA 5', ace10: 'ACE 10' };
   const CONDITION_NAMES = { nm: 'Near Mint', lp: 'Lightly Played', mp: 'Moderately Played', hp: 'Heavily Played' };
   const SUGGEST_FROM = 5; // newest condition-matched sales the label price is the median of
+  const OWN_DAYS = 30; // a sold price you typed in is used for this many days, then Pulse's price takes over again
 
   // ---------- Pulse products ----------
 
@@ -130,10 +131,45 @@
    * - Card Ladder's search is loose (other languages and printings show up), so it's for reading, not parsing.
    */
   function cardLadderUrl(match, grade) {
-    const number = String(match.card_number || '').replace(/^no\.?\s*/i, '').split('/')[0].trim();
     const slab = /^([a-z]+)(\d+)$/.exec(grade || '');
-    const q = [match.card_name, number, slab ? `${slab[1]} ${slab[2]}` : grade].filter(Boolean).join(' ');
+    const q = [match.card_name, shortNumber(match), slab ? `${slab[1]} ${slab[2]}` : grade].filter(Boolean).join(' ');
     return `https://app.cardladder.com/sales-history?q=${encodeURIComponent(q)}`;
+  }
+
+  /**
+   * Sold listings on Ungraded (ungraded.com), a UK marketplace for raw cards, searched by the card's name and number.
+   * - Every condition shows: Ungraded's keyword search can't narrow to one.
+   * - For reading in a browser only: Ungraded's terms and robots.txt forbid automated access.
+   */
+  function ungradedUrl(match) {
+    const q = [match.card_name, shortNumber(match)].filter(Boolean).join(' ');
+    return `https://www.ungraded.com/search/?sold=1&keyword=${encodeURIComponent(q)}`;
+  }
+
+  /** A card number as sale titles write it: "No. 149" is "149", "118/081" is "118". */
+  function shortNumber(match) {
+    return String(match.card_number || '').replace(/^no\.?\s*/i, '').split('/')[0].trim();
+  }
+
+  // ---------- Your own sold prices ----------
+
+  /** The first day (YYYY-MM-DD) a sold price you typed in is still used on, for a time in ms. */
+  function ownSince(now = Date.now()) {
+    return new Date(now - OWN_DAYS * 86400000).toISOString().slice(0, 10);
+  }
+
+  /**
+   * The sold prices you typed in that are still in use: { [grade]: { gbp, day } }, the latest per grade.
+   * - points: [{ grade, day, gbp }] in any order; days before ownSince(now) are ignored.
+   */
+  function currentOwnPrices(points, now = Date.now()) {
+    const since = ownSince(now);
+    const out = {};
+    for (const p of points || []) {
+      if (!(p && p.gbp > 0 && p.day >= since)) continue;
+      if (!out[p.grade] || p.day > out[p.grade].day) out[p.grade] = { gbp: p.gbp, day: p.day };
+    }
+    return out;
   }
 
   /**
@@ -315,6 +351,7 @@
     GRADES,
     GRADE_LABELS,
     CONDITION_NAMES,
+    OWN_DAYS,
     toPrice,
     withGrade,
     variantOf,
@@ -327,6 +364,9 @@
     parsePsaPop,
     soldSearchUrl,
     cardLadderUrl,
+    ungradedUrl,
+    ownSince,
+    currentOwnPrices,
     normalizeSales,
     mergeSales,
     titleCondition,

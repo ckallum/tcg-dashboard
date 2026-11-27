@@ -121,6 +121,18 @@ handle('capture:openScreenSettings', () => shell.openExternal('x-apple.systempre
 // so the prompt names Electron. Launched from a terminal or another app, the answer is that app's permission.
 handle('camera:ask', async () => (process.platform === 'darwin' ? systemPreferences.askForMediaAccess('camera') : true));
 handle('camera:openSettings', () => shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_Camera'));
+// Sold prices you type in for a raw card (from Ungraded, say); each call answers with all of the card's, oldest first.
+handle('own:list', (cardId) => store.ownPrices(String(cardId)));
+handle('own:set', (cardId, grade, gbp) => {
+  if (!C.CONDITIONS.includes(grade)) throw new Error('A sold price is for NM, LP, MP or HP');
+  if (!(typeof gbp === 'number' && gbp > 0 && gbp < 1e7)) throw new Error('Type a price in pounds');
+  store.setOwnPrice(String(cardId), grade, Math.round(gbp * 100) / 100, new Date().toISOString().slice(0, 10));
+  return store.ownPrices(String(cardId));
+});
+handle('own:clear', (cardId, grade) => {
+  store.clearOwnPrice(String(cardId), grade, C.ownSince());
+  return store.ownPrices(String(cardId));
+});
 handle('history:list', () => store.list());
 handle('history:get', (id) => store.get(id));
 handle('history:upsert', (entry) => store.upsert(entry));
@@ -201,7 +213,8 @@ const LINK_ROUTES = {
     if (!match || typeof match.product_id !== 'string' || !match.product_id.startsWith('card:')) throw new link.LinkError('A card match is needed', 400);
     const details = await viaConnector(() => connector.details(match));
     recordMarket(details);
-    const row = store.upsert(L.lookupEntry(details, { grade, listing }));
+    const own = C.currentOwnPrices(store.ownPrices(C.withGrade(match.product_id, null, null)));
+    const row = store.upsert(L.lookupEntry(details, { grade, listing, own }));
     tell('link:lookup', row);
     return { lookupId: row.id, ...L.scriptView(details) };
   },

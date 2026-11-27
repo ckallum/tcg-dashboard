@@ -125,3 +125,21 @@ test('builds a Card Ladder search for a card at one grade', () => {
   assert.equal(C.cardLadderUrl(darkrai, 'nm'), 'https://app.cardladder.com/sales-history?q=Mega%20Darkrai%20ex%20118%20nm');
   assert.equal(C.cardLadderUrl({ card_name: 'Pikachu', card_number: null }, 'ace10'), 'https://app.cardladder.com/sales-history?q=Pikachu%20ace%2010');
 });
+
+test('builds an Ungraded sold search for a card', () => {
+  assert.equal(C.ungradedUrl(LIGHT_DRAGONITE), 'https://www.ungraded.com/search/?sold=1&keyword=Light%20Dragonite%20149');
+  assert.equal(C.ungradedUrl(DARKRAI), 'https://www.ungraded.com/search/?sold=1&keyword=Mega%20Darkrai%20ex%20118');
+});
+
+test('uses the newest sold price you typed in for each grade, for 30 days', () => {
+  const now = Date.parse('2026-11-27T12:00:00Z');
+  assert.equal(C.ownSince(now), '2026-10-28');
+  const points = [
+    { grade: 'nm', day: '2026-11-20', gbp: 118 },
+    { grade: 'nm', day: '2026-11-25', gbp: 121.5 },
+    { grade: 'lp', day: '2026-10-27', gbp: 90 },
+    { grade: 'mp', day: '2026-11-26', gbp: 0 },
+  ];
+  assert.deepEqual(C.currentOwnPrices(points, now), { nm: { gbp: 121.5, day: '2026-11-25' } }, 'the LP price is too old and the MP one empty');
+  assert.deepEqual(C.currentOwnPrices([], now), {});
+});

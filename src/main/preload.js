@@ -19,6 +19,9 @@ contextBridge.exposeInMainWorld('api', {
   openScreenSettings: call('capture:openScreenSettings'),
   askCamera: call('camera:ask'),
   openCameraSettings: call('camera:openSettings'),
+  ownList: call('own:list'), // sold prices you type in
+  ownSet: call('own:set'),
+  ownClear: call('own:clear'),
   historyList: call('history:list'),
   historyGet: call('history:get'),
   historyUpsert: call('history:upsert'),

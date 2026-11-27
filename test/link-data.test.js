@@ -27,6 +27,16 @@ test('builds a price-list entry for a card seen on a stream', () => {
   assert.equal(L.lookupEntry(details, { grade: 'graded' }).condition, 'nm', 'slabs and unknown grades price as NM');
 });
 
+test('labels a card from your own sold price when you typed one in', () => {
+  const own = { nm: { gbp: 118.4, day: '2026-11-26' } };
+  const nm = L.lookupEntry(details, { grade: 'nm', own });
+  assert.equal(nm.labelPrice, 120, 'rounded for a label, as Pulse prices are');
+  assert.equal(nm.labelFrom, 'own');
+  assert.equal(nm.pulsePrice, 129.98, "Pulse's price is kept beside it");
+  const lp = L.lookupEntry(details, { grade: 'lp', own });
+  assert.equal(lp.labelFrom, 'pulse', 'a price for another condition is not used');
+});
+
 test('gives the script prices, 30-day changes and population', () => {
   const v = L.scriptView(details);
   assert.deepEqual(Object.keys(v.prices), L.SCRIPT_GRADES);

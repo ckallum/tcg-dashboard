@@ -121,7 +121,37 @@ app.on('browser-window-created', (_event, win) => {
       await shot('14-link.png');
       await run(`$('dialog').close(); boughtIt(); true;`);
       await shot('15-bought-it.png');
-      await run(`$('dialog').close(); showList('lookups'); true;`);
+      // Your price: E opens the form (without typing the E), a sold price reprices NM, and Grading and Trends show it.
+      await run(`$('dialog').close(); showList('lookups'); showTab('market'); true;`);
+      await sleep(200); // a key sent before the window settles is lost
+      key('E');
+      await shot('16-your-price-form.png');
+      const ownForm = await run(`({ open: Boolean($('own-input')), value: $('own-input') && $('own-input').value, focused: document.activeElement && document.activeElement.id })`);
+      if (!ownForm.open) await run(`editOwn(); true;`); // keep going, so the rest still gets checked
+      await run(`$('own-input').value = '118.5'; $('own-input').form.requestSubmit(); true;`);
+      await sleep(300);
+      await shot('17-your-price.png');
+      const own = {
+        form: ownForm,
+        label: await run(`document.querySelector('.price-value').textContent`),
+        note: await run(`document.querySelector('.price-note').textContent`),
+        nmButton: await run(`document.querySelector('.cond.active small').textContent`),
+        saved: store.ownPrices(match.product_id),
+        links: await run(`[...document.querySelectorAll('.price-links a')].map((a) => a.href)`),
+      };
+      await run(`showTab('grading'); true;`);
+      await shot('18-grading-links.png');
+      own.gradingLinks = await run(`[...document.querySelectorAll('#panel-grading .src-links a')].map((a) => a.textContent + ' ' + a.href)`);
+      await run(`showTab('trends'); pickSeries('raw'); true;`);
+      await shot('19-trends-own.png');
+      own.chartMarks = await run(`document.querySelectorAll('#panel-trends .ch-own').length`);
+      await run(`editOwn(); true;`);
+      await shot('20-your-price-edit.png');
+      own.editValue = await run(`$('own-input').value`);
+      await run(`clearOwn(); true;`);
+      await sleep(300);
+      own.afterClear = { label: await run(`document.querySelector('.price-value').textContent`), saved: store.ownPrices(match.product_id) };
+      fs.writeFileSync(path.join(outDir, 'own.json'), JSON.stringify(own, null, 2));
       win.setSize(1120, 760);
       await shot('12-narrow.png');
       const checks = await run(`({

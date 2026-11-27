@@ -73,6 +73,17 @@ test('builds prices, market figures and population from product details', () => 
   assert.equal(d.slug, 'light-dragonite-no-149-holo');
 });
 
+test("keeps each grade's Pulse page, for checking a slab's sales on other marketplaces", () => {
+  const recorded = require('./fixtures/light-dragonite-connector.json');
+  const d = K.detailsFrom(K.productToMatch(recorded.products[0]).match, recorded.products);
+  assert.equal(d.pages.nm, 'https://pulsetcg.io/cards/light-dragonite-no-149-holo');
+  assert.equal(d.pages.psa10, 'https://pulsetcg.io/cards/light-dragonite-no-149-holo-psa-10');
+  assert.equal(d.pages.psa5, undefined, 'grades the connector had nothing for');
+  assert.equal(K.pageUrl('https://pulsetcg.io/cards/a-b?x=1'), 'https://pulsetcg.io/cards/a-b');
+  assert.equal(K.pageUrl('https://evil.example/cards/a-b'), null, 'only Pulse pages are linked');
+  assert.equal(K.pageUrl(null), null);
+});
+
 test('copes with a card the connector does not know', () => {
   const d = K.detailsFrom(MATCH, []);
   assert.equal(d.prices.nm.value, null);

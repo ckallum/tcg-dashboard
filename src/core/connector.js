@@ -18,6 +18,12 @@ function slugFromUrl(url) {
   return m ? decodeURIComponent(m[1]) : null;
 }
 
+/** A product's page on Pulse, rebuilt from its slug so only pulsetcg.io card pages are linked; null without one. */
+function pageUrl(url) {
+  const slug = slugFromUrl(url);
+  return slug && /^https:\/\/(www\.)?pulsetcg\.io\//.test(String(url)) ? `https://pulsetcg.io/cards/${encodeURIComponent(slug)}` : null;
+}
+
 /** A search_products result as { match, slug }, the match in the scanner's shape. */
 function productToMatch(p) {
   return {
@@ -71,6 +77,7 @@ function marketOf(p) {
  * - market: the same keys as marketOf(); the raw conditions share the raw card's change and sales figures.
  * - pop: PSA { total, counts: null, gemRate }, since the connector has no count per grade; null without PSA data.
  * - sales: always empty, as the connector has no individual eBay listings.
+ * - pages: each grade's page on Pulse ({ nm, psa10, ... }); a slab's page lists its sales on other marketplaces.
  */
 function detailsFrom(match, products) {
   const byId = new Map((products || []).map((p) => [p.productId, p]));
@@ -79,6 +86,8 @@ function detailsFrom(match, products) {
   const rawMarket = rawProduct ? marketOf(rawProduct) : null;
   const prices = {};
   const market = {};
+  const pages = {};
+  if (rawProduct && pageUrl(rawProduct.url)) pages.nm = pageUrl(rawProduct.url);
   for (const c of C.CONDITIONS) {
     const byCondition = rawProduct && rawProduct.pricesByCondition;
     const value = byCondition ? C.toPrice(byCondition[c]) : c === 'nm' && rawProduct ? C.toPrice(rawProduct.marketPrice) : null;
@@ -90,6 +99,7 @@ function detailsFrom(match, products) {
     const m = product ? marketOf(product) : null;
     prices[key] = { value: m ? m.price : null, lowData: !m || !(m.sales30 >= THIN), lastSold: null };
     market[key] = m;
+    if (product && pageUrl(product.url)) pages[key] = pageUrl(product.url);
   }
   const pop = rawProduct && rawProduct.gradedPopulation && rawProduct.gradedPopulation.byGrader;
   const psa = pop && pop.psa;
@@ -100,7 +110,8 @@ function detailsFrom(match, products) {
     pop: psa && psa.total > 0 ? { total: psa.total, counts: null, gemRate: psa.grade10Probability } : null,
     sales: [],
     slug: rawProduct ? slugFromUrl(rawProduct.url) : null,
+    pages,
   };
 }
 
-module.exports = { languageOf, slugFromUrl, productToMatch, gradeKeyOf, detailIds, marketOf, detailsFrom };
+module.exports = { languageOf, slugFromUrl, pageUrl, productToMatch, gradeKeyOf, detailIds, marketOf, detailsFrom };

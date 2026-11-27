@@ -1,7 +1,8 @@
 // Comps' local database: comps.db (SQLite, built into Electron's Node) in the app's data folder.
 // - lookups: the price list, one light row per card you priced; the list reads only these.
 // - snapshots: everything shown for a lookup (matches, prices, history, your grading edits), read when you reopen it.
-// - price_points: every Pulse price Comps has seen, one per card, grade, day and source, so a record builds up over time.
+// - price_points: every Pulse price Comps has seen, one per card, grade, day and source, so a record builds up over time;
+//   source 'own' holds the sold prices you type in (from Ungraded, say).
 // - purchases: what you bought (from the Whatnot script or entered by hand), valued from price_points.
 // - PRAGMA user_version is the schema version; migrations run in order on open.
 const fs = require('node:fs');
@@ -222,6 +223,29 @@ function prices(cardId, grade) {
     .map((r) => ({ day: r.day, gbp: r.gbp, source: r.source }));
 }
 
+// ---------- Your own sold prices ----------
+
+/** The sold prices you typed in for a card, oldest first: [{ grade, day, gbp }]. */
+function ownPrices(cardId) {
+  return db.prepare("SELECT grade, day, gbp FROM price_points WHERE card_id = ? AND source = 'own' ORDER BY day, grade")
+    .all(cardId)
+    .map((r) => ({ grade: r.grade, day: r.day, gbp: r.gbp }));
+}
+
+/** Records a sold price you found for a card and grade on `day` (YYYY-MM-DD), replacing one typed that day. */
+function setOwnPrice(cardId, grade, gbp, day) {
+  return recordPrices(cardId, grade, [{ date: day, value: gbp }], 'own');
+}
+
+/**
+ * Stops using your sold price for a card and grade: deletes those typed on or after `since` (YYYY-MM-DD).
+ * - Older ones are already out of use, and stay as a record.
+ */
+function clearOwnPrice(cardId, grade, since) {
+  return Number(db.prepare("DELETE FROM price_points WHERE card_id = ? AND grade = ? AND source = 'own' AND day >= ?")
+    .run(cardId, grade, since).changes);
+}
+
 // ---------- Purchases ----------
 
 /** A purchases row (with its latest recorded value) in the shape the window uses. */
@@ -344,5 +368,6 @@ function purchasesCsv() {
 }
 
 module.exports = {
-  open, close, list, get, upsert, remove, recordPrices, prices, toCsv, addPurchase, listPurchases, removePurchase, purchasesCsv,
+  open, close, list, get, upsert, remove, recordPrices, prices, ownPrices, setOwnPrice, clearOwnPrice, toCsv,
+  addPurchase, listPurchases, removePurchase, purchasesCsv,
 };

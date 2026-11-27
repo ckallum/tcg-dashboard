@@ -21,12 +21,15 @@ function lookupIdFor(productId, showUrl) {
  * A price-list entry, with its snapshot, for a card the Whatnot script looked up.
  * - grade: the listing's condition ('nm', 'lp', ...) when it says one; anything else is priced as NM.
  * - listing: { title, url } of the stream listing, when known.
+ * - own: your sold prices still in use (C.currentOwnPrices); the label price uses the condition's, as the app does.
  */
-function lookupEntry(details, { grade, listing } = {}, now = new Date()) {
+function lookupEntry(details, { grade, listing, own } = {}, now = new Date()) {
   const m = details.match;
   const l = listing || {};
   const condition = C.CONDITIONS.includes(grade) ? grade : 'nm';
   const pulse = details.prices[condition] ? details.prices[condition].value : null;
+  const yours = own && own[condition] ? own[condition].gbp : null;
+  const labelFrom = yours ? 'own' : pulse ? 'pulse' : null;
   return {
     id: lookupIdFor(m.product_id, l.url),
     at: now.toISOString(),
@@ -34,8 +37,8 @@ function lookupEntry(details, { grade, listing } = {}, now = new Date()) {
     productId: C.withGrade(m.product_id, null, null),
     card: { name: m.card_name, set: m.set_name, number: m.card_number, language: m.language, variant: C.variantOf(m.product_id), edition: C.editionOf(m.product_id) },
     condition,
-    labelPrice: pulse ? C.roundLabel(pulse) : null,
-    labelFrom: pulse ? 'pulse' : null,
+    labelPrice: labelFrom ? C.roundLabel(yours || pulse) : null,
+    labelFrom,
     salesUsed: 0,
     lastSold: null,
     pulsePrice: pulse,
