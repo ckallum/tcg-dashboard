@@ -15,6 +15,17 @@ const FX_TTL_MS = 12 * 60 * 60 * 1000;
 
 let win = null;
 
+// One copy at a time per data folder: copies would fight over the Whatnot link's port and Pulse's sign-in callback.
+// `npm start` opens a new copy each time (open -n), so a second launch brings this window forward and quits.
+const firstCopy = app.requestSingleInstanceLock();
+if (!firstCopy) app.quit();
+app.on('second-instance', () => {
+  if (!win) return;
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+});
+
 function createWindow() {
   win = new BrowserWindow({
     width: 1400,
@@ -278,6 +289,7 @@ function recordMarket(d) {
 // ---------- Lifecycle ----------
 
 app.whenReady().then(() => {
+  if (!firstCopy) return;
   store.open(app.getPath('userData'));
   link.start(app.getPath('userData'), LINK_ROUTES);
   // The renderer only asks for the camera.

@@ -13,7 +13,7 @@ npm install
 npm start
 ```
 
-`npm start` opens TCG Portal as an app of its own (through macOS's `open`), so camera and screen-recording permission prompts name Electron and are remembered. Launched any other way, macOS checks the permission of whatever launched it (Terminal, an editor), which may refuse without asking. `npm run dev` starts it attached to the terminal instead, with logs shown there.
+`npm start` opens TCG Portal as an app of its own (through macOS's `open`), so camera and screen-recording permission prompts name Electron and are remembered. Running it again while TCG Portal is open brings the open window to the front; only one copy runs at a time. Launched any other way, macOS checks the permission of whatever launched it (Terminal, an editor), which may refuse without asking. `npm run dev` starts it attached to the terminal instead, with logs shown there.
 
 On first use:
 
