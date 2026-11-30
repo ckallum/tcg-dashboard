@@ -296,8 +296,10 @@ async function search(text) {
 /** Prices, market figures and population for a card and its slab grades (see connector.detailsFrom). */
 async function details(match) {
   const { raw, slabs } = K.detailIds(match);
-  const body = await callTool('get_product_details', { productIds: [raw, ...Object.values(slabs)] });
-  return { ...K.detailsFrom(match, (body && body.products) || []), fetchedAt: new Date().toISOString() };
+  const ids = [raw, ...Object.values(slabs)];
+  const found = [];
+  for (let i = 0; i < ids.length; i += 10) found.push(...(await products(ids.slice(i, i + 10)))); // 10 ids per call
+  return { ...K.detailsFrom(match, found), fetchedAt: new Date().toISOString() };
 }
 
 /** get_product_details for up to 10 product ids: the connector's products, in any order; unknown ids are left out. */

@@ -17,7 +17,26 @@
     { name: 'Super Express', feeGbp: 395, maxUsd: 5000, days: '10-15' },
   ];
   const DISCOUNT = 0.05;
-  const SCENARIOS = [10, 9, 8, 7, 6, 5]; // PSA grades the check prices, best first
+  const SCENARIOS = [10, 9, 8, 7, 6, 5]; // grades the checks price, best first
+
+  // ACE Grading's service levels (acegrading.com/pricing, 30 November 2026), sent to ACE in the UK directly.
+  // - GBP per card; days are business days. Core and Value are for AceSelect members only.
+  // - ACE lists no value caps (its compensation cover differs by tier), so the cheapest tier you can use always fits.
+  const ACE_TIERS = [
+    { name: 'Core', feeGbp: 12, days: '75', members: true },
+    { name: 'Value', feeGbp: 14, days: '60', members: true },
+    { name: 'Basic', feeGbp: 18, days: '30' },
+    { name: 'Standard', feeGbp: 22, days: '15' },
+    { name: 'Premier', feeGbp: 28, days: '10' },
+    { name: 'Ultra', feeGbp: 50, days: '5' },
+    { name: 'Luxury', feeGbp: 100, days: '2' },
+  ];
+
+  // Where a card can be graded: PSA through Black Label (TIERS, with the discount), or ACE.
+  const COMPANIES = {
+    psa: { key: 'psa', name: 'PSA', via: 'Black Label', tiers: TIERS, discount: DISCOUNT },
+    ace: { key: 'ace', name: 'ACE', via: null, tiers: ACE_TIERS, discount: 0 },
+  };
 
   // The PSA grades a raw card in each condition usually comes back as, higher first.
   const CONDITION_GRADES = { mint: [10, 9], nm: [8, 7], lp: [6, 5] };
@@ -82,20 +101,31 @@
   }
 
   /**
+   * The tier a card goes in with a company: for PSA the cheapest whose cap covers valueGbp (tierFor); for ACE the
+   * cheapest you can use (its member-only tiers only with aceSelect).
+   */
+  function companyTier(company, valueGbp, gbpPerUsd, aceSelect = false) {
+    if (company === 'ace') return ACE_TIERS.find((t) => aceSelect || !t.members);
+    return tierFor(valueGbp, gbpPerUsd);
+  }
+
+  /**
    * Whether grading pays for a card in a given raw condition, using the grades that condition usually gets.
    * - condition: a CONDITION_GRADES key ('mint', 'nm', 'lp'); returns null for any other.
-   * - The tier is the one the higher grade's value would be declared in (tierFor).
+   * - company: 'psa' (through Black Label, the default) or 'ace'; values are that company's slab values.
+   *   The same grades are assumed for both: ACE's standards may not match PSA's.
+   * - The tier is companyTier's, for PSA the one the higher grade's value would be declared in.
    * - verdict: 'worth' when both grades profit (or the only one with a value does, being the lower),
    *   'top-only' when just the higher grade profits, 'not' when neither does, 'unknown' when neither has a value.
-   * - Returns { condition, grades: [high, low], tier, fee, days, raw, values, profit, verdict }.
+   * - Returns { condition, company, grades: [high, low], tier, fee, days, raw, values, profit, verdict }.
    */
-  function conditionCheck({ rawGbp, values, gbpPerUsd, condition, discount = DISCOUNT }) {
+  function conditionCheck({ rawGbp, values, gbpPerUsd, condition, company = 'psa', aceSelect = false }) {
     const grades = CONDITION_GRADES[condition];
     if (!grades) return null;
     const [high, low] = grades;
     const raw = rawGbp > 0 ? rawGbp : null;
-    const tier = tierFor(values[high] > 0 ? values[high] : values[low], gbpPerUsd);
-    const fee = tierFee(tier, discount);
+    const tier = companyTier(company, values[high] > 0 ? values[high] : values[low], gbpPerUsd, aceSelect);
+    const fee = tierFee(tier, COMPANIES[company].discount);
     const valueOf = (g) => (values[g] > 0 ? values[g] : null);
     const profit = Object.fromEntries(grades.map((g) => [g, raw !== null && valueOf(g) !== null ? round2(valueOf(g) - raw - fee) : null]));
 
@@ -107,6 +137,7 @@
 
     return {
       condition,
+      company,
       grades,
       tier: tier.name,
       fee,
@@ -143,6 +174,66 @@
   function ladderPoint(profit, scale) {
     const r = profit / scale;
     return { x: 50 + 44 * Math.max(-1, Math.min(1, r)), pinned: r > 1 ? 'right' : r < -1 ? 'left' : null };
+  }
+
+  /**
+   * Where to grade one condition: PSA through Black Label or ACE (conditionChecks at the same raw price, by company).
+   * - verdict: 'worth' when a company profits at every grade it has a value for, else 'top-only' when one profits at
+   *   the higher grade, else 'not'; 'unknown' when no company has a value.
+   * - best: the company behind the verdict, null for 'not' and 'unknown'. Among those that are worth it, the one with
+   *   the higher mean profit; among top-only ones, the one making more at the higher grade.
+   * - by: how much more best makes a grade on average than the other, over the grades both have values for; null
+   *   without such grades, or when best makes less on average (it profits at every grade, the other doesn't).
+   * - both: the grades both companies have values for.
+   */
+  function compareCompanies(checks) {
+    const companies = Object.keys(checks);
+    const grades = checks[companies[0]].grades;
+    const [high] = grades;
+    const profit = (c, g) => checks[c].profit[g];
+    const priced = (c) => grades.filter((g) => profit(c, g) !== null);
+    const both = grades.filter((g) => companies.every((c) => profit(c, g) !== null));
+    const mean = (c, gs) => gs.reduce((t, g) => t + profit(c, g), 0) / gs.length;
+    const top = (qualifies, score) => companies.filter((c) => priced(c).length && qualifies(c)).sort((a, b) => score(b) - score(a))[0] || null;
+
+    if (!companies.some((c) => priced(c).length)) return { verdict: 'unknown', best: null, by: null, both };
+    let verdict = 'worth';
+    let best = top((c) => priced(c).every((g) => profit(c, g) >= 0), (c) => mean(c, both.length ? both : priced(c)));
+    if (!best) {
+      verdict = 'top-only';
+      best = top((c) => profit(c, high) !== null && profit(c, high) >= 0, (c) => profit(c, high));
+    }
+    if (!best) return { verdict: 'not', best: null, by: null, both };
+    const other = companies.find((c) => c !== best);
+    const by = both.length ? round2(mean(best, both) - mean(other, both)) : null;
+    return { verdict, best, by: by !== null && by > 0 ? by : null, both };
+  }
+
+  /**
+   * Profit at a condition's grades under each of a company's tiers, for the tiers tables.
+   * - Returns [{ name, fee, days, members, available, capGbp, fits, profit: { [grade]: GBP or null } }]: capGbp is
+   *   PSA's cap in GBP (null for ACE), fits whether the higher grade's value is under it, available false for ACE's
+   *   member tiers without aceSelect.
+   */
+  function tierRows({ company, rawGbp, values, grades, gbpPerUsd, aceSelect = false }) {
+    const co = COMPANIES[company];
+    const raw = rawGbp > 0 ? rawGbp : null;
+    const declared = grades.map((g) => values[g]).find((v) => v > 0) || null;
+    return co.tiers.map((t) => {
+      const fee = tierFee(t, co.discount);
+      const capGbp = t.maxUsd ? round2(t.maxUsd * gbpPerUsd) : null;
+      return {
+        name: t.name,
+        fee,
+        days: t.days,
+        members: Boolean(t.members),
+        available: !t.members || aceSelect,
+        maxUsd: t.maxUsd || null,
+        capGbp,
+        fits: capGbp === null || declared === null || declared <= capGbp,
+        profit: Object.fromEntries(grades.map((g) => [g, raw !== null && values[g] > 0 ? round2(values[g] - raw - fee) : null])),
+      };
+    });
   }
 
   // ---------- Raw prices from slab prices ----------
@@ -191,7 +282,7 @@
   }
 
   return {
-    TIERS, DISCOUNT, SCENARIOS, CONDITION_GRADES, SHARE_MIN,
-    tierFee, tierFor, gradingCheck, conditionCheck, ladderScale, ladderPoint, rawShare, estimateRaw,
+    TIERS, ACE_TIERS, COMPANIES, DISCOUNT, SCENARIOS, CONDITION_GRADES, SHARE_MIN,
+    tierFee, tierFor, companyTier, gradingCheck, conditionCheck, compareCompanies, tierRows, ladderScale, ladderPoint, rawShare, estimateRaw,
   };
 });

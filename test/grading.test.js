@@ -133,3 +133,39 @@ test('estimates a raw price from the PSA grades its condition usually gets', () 
   assert.equal(G.estimateRaw({ condition: 'mint', values: { 10: 1500, 9: 260 }, pairs }), null, 'no PSA 10 or 9 comparisons');
   assert.equal(G.estimateRaw({ condition: 'mp', values: {}, pairs }), null, 'MP has no grades mapped');
 });
+
+test("picks ACE's cheapest tier you can use, with no value caps", () => {
+  assert.equal(G.companyTier('ace', 5000, FX).name, 'Basic', 'Core and Value are for members');
+  assert.equal(G.companyTier('ace', 5000, FX, true).name, 'Core');
+  assert.equal(G.companyTier('psa', 1000, FX).name, 'Priority', "PSA's still goes by the declared value");
+});
+
+test("compares PSA through Black Label with ACE for one condition", () => {
+  // Light Dragonite NM at £130 raw, with its Pulse prices on 30 Nov 2026.
+  const base = { rawGbp: 130, gbpPerUsd: FX, condition: 'nm' };
+  const psa = G.conditionCheck({ ...base, values: { 8: 175, 7: 115.05 } });
+  const ace = G.conditionCheck({ ...base, values: { 8: 115, 7: null }, company: 'ace' });
+  assert.equal(psa.tier, 'Value');
+  assert.equal(psa.fee, 38);
+  assert.deepEqual([ace.company, ace.tier, ace.fee], ['ace', 'Basic', 18], 'no discount on ACE');
+  assert.deepEqual(ace.profit, { 8: -33, 7: null });
+  assert.deepEqual(G.compareCompanies({ psa, ace }), { verdict: 'top-only', best: 'psa', by: 40, both: [8] }, 'PSA 8 +£7, PSA 7 −£53; ACE 8 −£33');
+  const aceAll = G.conditionCheck({ ...base, values: { 8: 220, 7: 150 }, company: 'ace' }); // +£72 and +£2
+  assert.deepEqual(G.compareCompanies({ psa, ace: aceAll }), { verdict: 'worth', best: 'ace', by: 59.98, both: [8, 7] });
+  // PSA makes more at the top but loses at the lower grade; ACE profits at both, so it's the safer call.
+  const psaBig = G.conditionCheck({ ...base, values: { 8: 400, 7: 100 } }); // +£232, −£68
+  assert.deepEqual(G.compareCompanies({ psa: psaBig, ace: aceAll }), { verdict: 'worth', best: 'ace', by: null, both: [8, 7] });
+  const losing = G.conditionCheck({ ...base, values: { 8: 120, 7: 100 }, company: 'ace' });
+  assert.equal(G.compareCompanies({ psa: G.conditionCheck({ ...base, values: { 8: 150 } }), ace: losing }).verdict, 'not');
+  const none = G.compareCompanies({ psa: G.conditionCheck({ ...base, values: {} }), ace: G.conditionCheck({ ...base, values: {}, company: 'ace' }) });
+  assert.deepEqual(none, { verdict: 'unknown', best: null, by: null, both: [] });
+});
+
+test("lists each tier's profit, ACE's member tiers marked", () => {
+  const rows = G.tierRows({ company: 'ace', rawGbp: 130, values: { 8: 175, 7: 115 }, grades: [8, 7], gbpPerUsd: FX });
+  assert.deepEqual(rows.map((r) => [r.name, r.fee, r.available]).slice(0, 3), [['Core', 12, false], ['Value', 14, false], ['Basic', 18, true]]);
+  assert.deepEqual(rows[2].profit, { 8: 27, 7: -33 });
+  const psa = G.tierRows({ company: 'psa', rawGbp: 130, values: { 8: 600, 7: 400 }, grades: [8, 7], gbpPerUsd: FX });
+  assert.equal(psa[0].fits, false, "£600 is over Value's $500 cap");
+  assert.equal(psa[1].fits, true);
+});

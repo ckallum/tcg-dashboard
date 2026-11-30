@@ -70,14 +70,35 @@ app.on('browser-window-created', (_event, win) => {
         saveLookup();
         true;
       `);
+      await run(`showPage('buy'); true;`);
       await shot('2-nm.png');
+      // The Buy page: an asking price under, then over, the NM price, with postage on top.
+      await run(`$('buy-ask').value = '95'; $('buy-extra').value = '5'; onBuyInput(); true;`);
+      await shot('2b-buy.png');
+      const buy = { under: await run(`document.querySelector('#buy-verdict').textContent`) };
+      await run(`$('buy-ask').value = '140'; onBuyInput(); true;`);
+      await shot('2c-pass.png');
+      buy.over = await run(`document.querySelector('#buy-verdict').textContent`);
+      buy.table = await run(`[...document.querySelectorAll('#buy-table tbody tr')].map((r) => r.textContent)`);
+      buy.psa = await run(`document.querySelector('#buy-psa').textContent`);
+      await run(`$('buy-ask').value = ''; $('buy-extra').value = ''; onBuyInput(); true;`);
+      // The Grade page: PSA against ACE for NM, the ladder both ways, and the tiers.
+      await run(`showPage('grade'); true;`);
+      await shot('2d-grade.png');
+      buy.where = await run(`document.querySelector('#verdict').textContent`);
+      buy.cards = await run(`[...document.querySelectorAll('.where-card')].map((c) => c.textContent)`);
+      await run(`document.querySelector('[data-company="ace"]').click(); showTab('tiers'); true;`);
+      await shot('2e-grade-ace-tiers.png');
+      buy.aceLadder = await run(`[...document.querySelectorAll('.rung .pt-t')].map((t) => t.textContent)`);
+      fs.writeFileSync(path.join(outDir, 'pages.json'), JSON.stringify(buy, null, 2));
+      await run(`document.querySelector('[data-company="psa"]').click(); showPage('buy'); true;`);
       key('3'); // LP, by keyboard
       await shot('3-lp-key.png');
       key('1'); // Mint
-      await run(`showTab('grading'); true;`);
+      await run(`showPage('grade'); showTab('grading'); true;`);
       await shot('4-mint-grading.png');
       key('4'); // MP: not judged for grading
-      await run(`showTab('market'); true;`);
+      await run(`showPage('buy'); showTab('market'); true;`);
       await shot('5-mp-market.png');
       key('2');
       await shot('6-nm-market.png');
@@ -146,7 +167,7 @@ app.on('browser-window-created', (_event, win) => {
         saved: store.ownPrices(match.product_id),
         links: await run(`[...document.querySelectorAll('.price-links a')].map((a) => a.href)`),
       };
-      await run(`showTab('grading'); true;`);
+      await run(`showPage('grade'); showTab('grading'); true;`);
       await shot('18-grading-links.png');
       own.gradingLinks = await run(`[...document.querySelectorAll('#panel-grading .src-links a')].map((a) => a.textContent + ' ' + a.href)`);
       await run(`showTab('trends'); pickSeries('raw'); true;`);
@@ -166,7 +187,7 @@ app.on('browser-window-created', (_event, win) => {
         d.pairs = {};
         state.details[state.matches[0].product_id] = d;
         Object.assign(state, { condition: 'nm', gradeInputs: null });
-        showTab('grading');
+        showPage('buy');
         render();
         true;`);
       await sleep(400);
@@ -178,10 +199,10 @@ app.on('browser-window-created', (_event, win) => {
         note: await run(`document.querySelector('.price-note').textContent`),
         buttons: await run(texts('.cond small')),
         ladderRaw: await run(texts('.rung-name > span:last-child')),
-        workings: await run(texts('#panel-grading .tiers td')),
+        workings: await run(texts('#buy-psa .tiers td')),
       };
       // A PSA price typed in Grading is kept as yours.
-      await run(`const i = $('grade-input-5'); i.value = '60'; i.dispatchEvent(new Event('input')); i.dispatchEvent(new Event('change')); true;`);
+      await run(`showPage('grade'); showTab('grading'); const i = $('grade-input-5'); i.value = '60'; i.dispatchEvent(new Event('input')); i.dispatchEvent(new Event('change')); true;`);
       await sleep(400);
       estimate.psa5 = { saved: store.ownPrices(match.product_id), src: await run(`document.querySelector('label[for=grade-input-5] .src').textContent`) };
       await shot('22-estimate-psa5.png');
@@ -189,7 +210,7 @@ app.on('browser-window-created', (_event, win) => {
       await sleep(400);
       estimate.mintNote = await run(`document.querySelector('.price-note').textContent`);
       key('2');
-      await run(`showTab('market'); true;`);
+      await run(`showPage('buy'); showTab('market'); true;`);
       await shot('23-estimate-market.png');
       estimate.market = await run(texts('.market-table tbody tr td:nth-child(2)'));
       fs.writeFileSync(path.join(outDir, 'estimate.json'), JSON.stringify(estimate, null, 2));

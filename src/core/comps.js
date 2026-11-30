@@ -9,11 +9,18 @@
 
   const CONDITIONS = ['nm', 'lp', 'mp', 'hp'];
   // Slab grades priced alongside the raw card, as [grader, grade] in Pulse's product-id spelling.
-  const SLABS = { psa10: ['PSA', '10'], psa9: ['PSA', '9'], psa8: ['PSA', '8'], psa7: ['PSA', '7'], psa6: ['PSA', '6'], psa5: ['PSA', '5'], ace10: ['ACE', '10'] };
+  const SLABS = {
+    psa10: ['PSA', '10'], psa9: ['PSA', '9'], psa8: ['PSA', '8'], psa7: ['PSA', '7'], psa6: ['PSA', '6'], psa5: ['PSA', '5'],
+    ace10: ['ACE', '10'], ace9: ['ACE', '9'], ace8: ['ACE', '8'], ace7: ['ACE', '7'], ace6: ['ACE', '6'], ace5: ['ACE', '5'],
+  };
   const GRADES = [...CONDITIONS, ...Object.keys(SLABS)];
-  const GRADE_LABELS = { nm: 'NM', lp: 'LP', mp: 'MP', hp: 'HP', psa10: 'PSA 10', psa9: 'PSA 9', psa8: 'PSA 8', psa7: 'PSA 7', psa6: 'PSA 6', psa5: 'PSA 5', ace10: 'ACE 10' };
+  const GRADE_LABELS = {
+    nm: 'NM', lp: 'LP', mp: 'MP', hp: 'HP',
+    ...Object.fromEntries(Object.entries(SLABS).map(([key, [grader, grade]]) => [key, `${grader} ${grade}`])),
+  };
   const CONDITION_NAMES = { nm: 'Near Mint', lp: 'Lightly Played', mp: 'Moderately Played', hp: 'Heavily Played' };
   const SUGGEST_FROM = 5; // newest condition-matched sales the label price is the median of
+  const round2 = (n) => Math.round(n * 100) / 100;
   const OWN_DAYS = 30; // a sold price you typed in is used for this many days, then Pulse's price takes over again
 
   // ---------- Pulse products ----------
@@ -149,6 +156,27 @@
   /** A card number as sale titles write it: "No. 149" is "149", "118/081" is "118". */
   function shortNumber(match) {
     return String(match.card_number || '').replace(/^no\.?\s*/i, '').split('/')[0].trim();
+  }
+
+  // ---------- Buying ----------
+
+  /**
+   * Whether an asking price is worth paying against what the card sells for.
+   * - ask: the asking price; extra: postage and fees on top (optional); value: what the card sells for; all GBP.
+   * - margin: the share of value you want to keep when you sell it on (0.2 is 20%).
+   * - Returns { allIn, diff, kept, maxPay, verdict }, or null without a value. diff is value minus all-in (negative when
+   *   it costs more), kept is diff as a share of value, and maxPay the most to bid for your margin, postage and fees
+   *   allowed for. verdict is 'buy' (your margin or better), 'thin' (under value, short of your margin) or 'pass'
+   *   (over value); allIn, diff, kept and verdict are null without an asking price.
+   */
+  function buyCheck({ ask, extra, value, margin }) {
+    if (!(value > 0)) return null;
+    const costs = extra > 0 ? extra : 0;
+    const maxPay = Math.max(0, round2(value * (1 - margin) - costs));
+    if (!(ask > 0)) return { allIn: null, diff: null, kept: null, maxPay, verdict: null };
+    const allIn = round2(ask + costs);
+    const kept = (value - allIn) / value;
+    return { allIn, diff: round2(value - allIn), kept, maxPay, verdict: kept >= margin - 1e-9 ? 'buy' : kept >= 0 ? 'thin' : 'pass' };
   }
 
   // ---------- Your own sold prices ----------
@@ -375,6 +403,7 @@
     roundLabel,
     sellComps,
     slabValue,
+    buyCheck,
     gbp,
     signedGbp,
   };

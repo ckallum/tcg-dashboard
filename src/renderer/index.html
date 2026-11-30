@@ -7,9 +7,13 @@
   <link rel="stylesheet" href="styles.css">
   <script src="theme.js"></script>
 </head>
-<body>
+<body data-page="buy">
   <header class="topbar">
     <div class="brand"><span class="brand-mark" aria-hidden="true"></span><span class="brand-name">TCG Portal</span></div>
+    <div class="pages" role="tablist" aria-label="Page">
+      <button type="button" role="tab" data-page="buy" title="Price a card and check an asking price (B)">Buy <kbd>B</kbd></button>
+      <button type="button" role="tab" data-page="grade" title="Whether to grade it, and with PSA or ACE (G)">Grade <kbd>G</kbd></button>
+    </div>
     <div class="keys" aria-hidden="true">
       <span><kbd>Space</kbd> scan</span>
       <span class="opt"><kbd>1</kbd>&ndash;<kbd>5</kbd> condition</span>
@@ -104,19 +108,45 @@
         <ol class="steps">
           <li><span class="n">1</span><span><b>Connect Pulse</b> once, top right. Scanning asks you to sign in to Pulse's website the first time.</span></li>
           <li><span class="n">2</span><span>Press <kbd>Space</kbd> to scan, or <kbd>&#8984;K</kbd> to search.</span></li>
-          <li><span class="n">3</span><span>Press <kbd>1</kbd> to <kbd>5</kbd> for the condition. The label price and the grading ladder update together.</span></li>
+          <li><span class="n">3</span><span>Press <kbd>1</kbd> to <kbd>5</kbd> for the condition and type the asking price to see if it's a buy. <b>Grade</b>, top left, works out whether to grade it, and with PSA or ACE.</span></li>
         </ol>
       </div>
 
       <div id="result" hidden>
         <section id="card-head" class="card-head"></section>
         <div id="conditions" class="conditions" role="radiogroup" aria-label="Condition"></div>
-        <section class="grade-it">
+
+        <section class="buy-it" data-page-only="buy">
           <div class="section-head">
-            <h2 class="label">Grade it?</h2>
-            <span class="badge">Black Label &middot; 5% off</span>
+            <h2 class="label">Buy it?</h2>
+            <label class="margin-set">Your margin <input id="buy-margin" class="input" type="number" min="0" max="90" step="1"> %</label>
+          </div>
+          <form id="buy-form" class="buy-form">
+            <label><span>Asking price <kbd>A</kbd></span><span class="money-in"><span>£</span><input id="buy-ask" class="input" type="number" min="0" step="0.01" placeholder="0.00"></span></label>
+            <label><span>Postage and fees</span><span class="money-in"><span>£</span><input id="buy-extra" class="input" type="number" min="0" step="0.01" placeholder="0.00"></span></label>
+          </form>
+          <p id="buy-verdict" class="verdict"></p>
+          <table id="buy-table" class="buy-table"></table>
+          <div id="buy-psa" class="buy-psa"></div>
+        </section>
+
+        <section class="where" data-page-only="grade">
+          <div class="section-head">
+            <h2 class="label">Where to grade?</h2>
+            <label class="toggle" title="Core (£12) and Value (£14) are for AceSelect members only"><input id="ace-select" type="checkbox"> ACE Select member</label>
           </div>
           <p id="verdict" class="verdict"></p>
+          <div id="where-cards" class="where-cards"></div>
+        </section>
+
+        <section class="grade-it" data-page-only="grade">
+          <div class="section-head">
+            <h2 class="label">Every condition</h2>
+            <div class="company" role="radiogroup" aria-label="Grading company">
+              <button type="button" role="radio" data-company="psa">PSA &middot; Black Label 5% off</button>
+              <button type="button" role="radio" data-company="ace">ACE</button>
+            </div>
+          </div>
           <div id="ladder" class="ladder"></div>
           <p class="legend"><span class="key-dm"></span> 2+ sales in 30 days <span class="key-dm est"></span> fewer &middot; Click a row to price at that condition</p>
         </section>
@@ -125,13 +155,15 @@
 
     <aside class="pane inspector idle">
       <div class="itabs" role="tablist" aria-label="Details">
-        <button type="button" class="itab" data-tab="market">Market</button>
-        <button type="button" class="itab" data-tab="grading">Grading</button>
+        <button type="button" class="itab" data-tab="market" data-page-only="buy">Market</button>
+        <button type="button" class="itab" data-tab="grading" data-page-only="grade">Numbers</button>
+        <button type="button" class="itab" data-tab="tiers" data-page-only="grade">Tiers</button>
         <button type="button" class="itab" data-tab="trends">Trends</button>
       </div>
-      <p id="inspector-empty" class="inspector-empty">Pulse&rsquo;s prices for every grade, the grading tiers and price trends appear here.</p>
+      <p id="inspector-empty" class="inspector-empty">Pulse&rsquo;s prices for every grade, the numbers behind grading, and price trends appear here.</p>
       <div class="ipanel" id="panel-market" data-tab="market" hidden></div>
       <div class="ipanel" id="panel-grading" data-tab="grading" hidden></div>
+      <div class="ipanel" id="panel-tiers" data-tab="tiers" hidden></div>
       <div class="ipanel" id="panel-trends" data-tab="trends" hidden></div>
     </aside>
   </div>

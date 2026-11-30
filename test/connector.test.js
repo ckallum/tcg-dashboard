@@ -55,7 +55,8 @@ test('asks for the raw card and every slab grade Comps prices', () => {
   assert.equal(raw, RAW.productId);
   assert.equal(slabs.psa9, PSA9.productId);
   assert.equal(slabs.ace10, 'card:neo7_jp|No. 149|Holo|null|ACE|10');
-  assert.equal(Object.keys(slabs).length, 7);
+  assert.equal(slabs.ace8, 'card:neo7_jp|No. 149|Holo|null|ACE|8');
+  assert.equal(Object.keys(slabs).length, 12, 'PSA and ACE 10 to 5');
 });
 
 test('builds prices, market figures and population from product details', () => {

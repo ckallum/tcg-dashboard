@@ -87,6 +87,7 @@ function marketOf(p) {
  * - prices: { nm, lp, mp, hp, psa10 ... ace10 } as { value, lowData, lastSold }; lowData means under 2 sales in 30 days.
  * - market: the same keys as marketOf(); the raw conditions share the raw card's change and sales figures.
  * - pop: PSA { total, counts: null, gemRate }, since the connector has no count per grade; null without PSA data.
+ * - popAce: ACE's { total, gemRate } the same way; null without ACE data.
  * - sales: always empty, as the connector has no individual eBay listings.
  * - pages: each grade's page on Pulse ({ nm, psa10, ... }); a slab's page lists its sales on other marketplaces.
  * - rarity: Pulse's rarity name ("Rare Holo"), from the raw card or any slab; null when none says.
@@ -115,11 +116,13 @@ function detailsFrom(match, products) {
   }
   const pop = rawProduct && rawProduct.gradedPopulation && rawProduct.gradedPopulation.byGrader;
   const psa = pop && pop.psa;
+  const ace = pop && pop.ace;
   return {
     match,
     prices,
     market,
     pop: psa && psa.total > 0 ? { total: psa.total, counts: null, gemRate: psa.grade10Probability } : null,
+    popAce: ace && ace.total > 0 ? { total: ace.total, gemRate: ace.grade10Probability } : null,
     sales: [],
     slug: rawProduct ? slugFromUrl(rawProduct.url) : null,
     pages,

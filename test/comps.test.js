@@ -143,3 +143,16 @@ test('uses the newest sold price you typed in for each grade, for 30 days', () =
   assert.deepEqual(C.currentOwnPrices(points, now), { nm: { gbp: 121.5, day: '2026-11-25' } }, 'the LP price is too old and the MP one empty');
   assert.deepEqual(C.currentOwnPrices([], now), {});
 });
+
+test('checks an asking price against the value, postage and your margin', () => {
+  const m = 0.2;
+  assert.deepEqual(C.buyCheck({ ask: 95, extra: 5, value: 130, margin: m }), { allIn: 100, diff: 30, kept: 30 / 130, maxPay: 99, verdict: 'buy' });
+  assert.equal(C.buyCheck({ ask: 110, extra: 5, value: 130, margin: m }).verdict, 'thin', 'under value, short of 20%');
+  const over = C.buyCheck({ ask: 140, value: 130, margin: m });
+  assert.equal(over.verdict, 'pass');
+  assert.equal(over.diff, -10);
+  assert.equal(C.buyCheck({ ask: 104, value: 130, margin: m }).verdict, 'buy', 'exactly 20% is your margin');
+  assert.deepEqual(C.buyCheck({ ask: null, extra: 5, value: 130, margin: m }), { allIn: null, diff: null, kept: null, maxPay: 99, verdict: null });
+  assert.equal(C.buyCheck({ ask: 10, extra: 5, value: null, margin: m }), null, 'nothing to check against');
+  assert.equal(C.buyCheck({ ask: 1, extra: 20, value: 10, margin: m }).maxPay, 0, 'never below nothing');
+});
