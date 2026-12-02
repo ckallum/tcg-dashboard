@@ -28,6 +28,10 @@ app.whenReady().then(() => {
   ipcMain.handle('camera:ask', () => ({ ok: true, value: false }));
   // Similar cards' prices for the raw estimate: recorded ones for NM from PSA 8 and 7, none for other grades.
   const pairs = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'test', 'fixtures', 'light-dragonite-pairs.json'), 'utf8'));
+  // Card pictures come from Pulse's card pages; offline, a drawn stand-in shows the size it gets.
+  const picture = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="320" height="447"><defs><linearGradient id="g" x2="1" y2="1"><stop offset="0" stop-color="#f6d365"/><stop offset="1" stop-color="#fda085"/></linearGradient></defs><rect width="320" height="447" rx="16" fill="url(#g)"/><text x="160" y="230" font-family="sans-serif" font-size="26" text-anchor="middle" fill="#1f2a44">Stand-in picture</text></svg>')}`;
+  ipcMain.removeHandler('pulse:image');
+  ipcMain.handle('pulse:image', () => ({ ok: true, value: picture }));
   ipcMain.removeHandler('pulse:pairs');
   ipcMain.handle('pulse:pairs', (_e, _match, rarity, grade, condition, value) => ({
     ok: true,
@@ -72,6 +76,22 @@ app.on('browser-window-created', (_event, win) => {
       `);
       await run(`showPage('buy'); true;`);
       await shot('2-nm.png');
+      // Six other matches: three listed, the rest behind "+3 more".
+      await run(`
+        const extra = [1, 2, 3, 4, 5].map((n) => ({ product_id: 'card:neo' + n + '|' + n + '/105|Holo|null|null|null', card_name: 'Light Dragonite', set_name: 'Neo set ' + n, card_number: n + '/105', language: 'English' }));
+        state.matches = [...state.matches, ...extra];
+        render();
+        true;`);
+      await shot('2a-matches.png');
+      const matches = { listed: await run(`[...document.querySelectorAll('.others .chip')].map((c) => c.textContent)`) };
+      await run(`document.querySelector('.chip.more').click(); true;`);
+      matches.expanded = await run(`document.querySelectorAll('.others .chip').length`);
+      matches.picture = await run(`Boolean(document.querySelector('#card-head img.card-img'))`);
+      await run(`state.matches = state.matches.slice(0, 2); state.showAllMatches = false; render(); true;`);
+      await run(`document.querySelector('#card-head img.card-img').click(); true;`);
+      await shot('2f-picture.png');
+      await run(`$('dialog').close(); true;`);
+      fs.writeFileSync(path.join(outDir, 'matches.json'), JSON.stringify(matches, null, 2));
       // The Buy page: an asking price under, then over, the NM price, with postage on top.
       await run(`$('buy-ask').value = '95'; $('buy-extra').value = '5'; onBuyInput(); true;`);
       await shot('2b-buy.png');

@@ -103,6 +103,7 @@ const state = {
   lookup: null, // { id, at, how } of the history entry being shown
   savedAt: null, // when showing a history entry, when its prices were fetched
   showAllSales: false,
+  showAllMatches: false, // "Not this card?" lists every match, not just the first few
   history: [],
   purchases: [], // what you bought, newest first, each with its latest Pulse value
   list: prefs.get('leftList', 'lookups'), // the left pane's list: 'lookups' (price list) or 'bought'
@@ -514,7 +515,7 @@ async function showMatches(matches, slugs, how) {
     setStatus(how.startsWith('search') ? 'No cards match that search.' : 'No card recognised. Fill the frame with one card and try again.', 'error');
     return;
   }
-  Object.assign(state, { matches, slugs: { ...slugs }, details: {}, condition: 'nm', savedAt: null, buy: { ask: null, extra: state.buy.extra } });
+  Object.assign(state, { matches, slugs: { ...slugs }, details: {}, condition: 'nm', savedAt: null, showAllMatches: false, buy: { ask: null, extra: state.buy.extra } });
   syncBuyForm();
   state.lookup = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, at: new Date().toISOString(), how };
   await selectMatch(0);
@@ -594,6 +595,7 @@ async function openSaved(row) {
     showAllSales: false,
     trendSeries: null,
     editingOwn: false,
+    showAllMatches: false,
     buy: s.buy || { ask: null, extra: null },
     lookup: { id: entry.id, at: entry.at, how: entry.how },
   });
@@ -650,8 +652,37 @@ function hasResult() {
   return Boolean(m && state.details[m.product_id]);
 }
 
+/** The card's picture; click it to see it larger. A grey card while there's none. */
 function cardImage(match) {
-  return match.image_url ? h('img', { class: 'card-img', src: match.image_url, alt: '' }) : h('div', { class: 'card-img' });
+  if (!match.image_url) return h('div', { class: 'card-img' });
+  return h('img', { class: 'card-img', src: match.image_url, alt: match.card_name, title: 'Click to see it larger', onclick: () => showPicture(match) });
+}
+
+function showPicture(match) {
+  openDialog(match.card_name, [
+    h('p', { class: 'dialog-text' }, C.describeMatch(match)),
+    h('img', { class: 'card-big', src: match.image_url, alt: match.card_name }),
+  ], [{ label: 'Close', primary: true }]);
+}
+
+const picturesAsked = new Set();
+
+/**
+ * Fetches the picture for a card that has none (Pulse's connector has no pictures, so searched cards come without),
+ * then shows it and saves it with the lookup.
+ */
+function loadPicture(match) {
+  const slug = state.slugs[match.product_id];
+  if (match.image_url || !slug || picturesAsked.has(slug)) return;
+  picturesAsked.add(slug);
+  call(api.cardImage, slug).then((url) => {
+    if (!url) return;
+    match.image_url = url;
+    if (!hasResult() || current().match !== match) return;
+    const old = document.querySelector('#card-head .card-img');
+    if (old) old.replaceWith(cardImage(match));
+    saveLookup();
+  }).catch(() => {});
 }
 
 /** Switches the centre and the inspector between the empty state and a card. */
@@ -1038,6 +1069,8 @@ function marketHint(details, key, sales) {
   return h('div', { class: `price-trend ${T.changeDirection(p.change)}` }, `Sales ${T.changeLabel(p.change)} on the 60 days before`);
 }
 
+const MATCHES_SHOWN = 3; // other matches listed under "Not this card?" before "+N more"
+
 function renderHead(v) {
   const { match } = v;
   const slug = state.slugs[match.product_id];
@@ -1045,6 +1078,11 @@ function renderHead(v) {
     .map((m, i) => (i === state.selected ? null
       : h('button', { class: 'chip', type: 'button', title: 'Show this card instead', onclick: () => runLookup(() => selectMatch(i)) }, `${m.card_name} · ${C.describeMatch(m)}`)))
     .filter(Boolean);
+  const hidden = state.showAllMatches ? 0 : others.length - MATCHES_SHOWN;
+  const toggle = others.length > MATCHES_SHOWN
+    ? h('button', { class: 'chip more', type: 'button', onclick: () => { state.showAllMatches = !state.showAllMatches; renderHead(computeView()); } }, hidden > 0 ? `+${hidden} more` : 'Fewer')
+    : null;
+  loadPicture(match);
   fill($('card-head'),
     cardImage(match),
     h('div', null,
@@ -1054,7 +1092,7 @@ function renderHead(v) {
         slug ? h('a', { href: `https://pulsetcg.io/cards/${encodeURIComponent(slug)}`, target: '_blank' }, 'Open on Pulse') : null,
         state.savedAt ? h('span', { class: 'saved-note' }, `Prices from ${fmtWhen(state.savedAt)}`) : null,
         state.savedAt ? h('button', { class: 'btn ghost small', type: 'button', onclick: refreshSaved }, 'Refresh prices') : null),
-      others.length ? h('div', { class: 'others' }, h('span', { class: 'others-label' }, 'Not this card?', h('kbd', null, 'N')), others) : null),
+      others.length ? h('div', { class: 'others' }, h('span', { class: 'others-label' }, 'Not this card?', h('kbd', null, 'N')), hidden > 0 ? others.slice(0, MATCHES_SHOWN) : others, toggle) : null),
     priceBlock(v));
 }
 

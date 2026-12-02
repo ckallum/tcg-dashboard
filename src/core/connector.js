@@ -16,6 +16,16 @@ function eraOf(setId) {
   return m ? m[0].toLowerCase() : null;
 }
 
+/**
+ * The card picture a Pulse card page names for link previews (its og:image), or null.
+ * - Only pictures on Pulse's image host count, so a page can't point TCG Portal anywhere else.
+ */
+function ogImageOf(html) {
+  const tag = /<meta[^>]*property="og:image"[^>]*>/i.exec(String(html || ''));
+  const m = tag && /content="(https:\/\/img\.pulsetcg\.io\/[^"]+)"/i.exec(tag[0]);
+  return m ? m[1] : null;
+}
+
 /** A card's language from its Pulse product id: the set id's suffix ("neo7_jp" is Japanese), English without one. */
 function languageOf(productId) {
   const set = setIdOf(productId);
@@ -159,4 +169,4 @@ function slabPairsOf(rows, products, condition) {
   return out;
 }
 
-module.exports = { setIdOf, eraOf, languageOf, slugFromUrl, pageUrl, nearestSlabs, slabPairsOf, productToMatch, gradeKeyOf, detailIds, marketOf, detailsFrom };
+module.exports = { setIdOf, eraOf, languageOf, slugFromUrl, pageUrl, ogImageOf, nearestSlabs, slabPairsOf, productToMatch, gradeKeyOf, detailIds, marketOf, detailsFrom };

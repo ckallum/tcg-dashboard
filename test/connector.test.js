@@ -114,3 +114,11 @@ test('copes with a card the connector does not know', () => {
   assert.equal(d.pop, null);
   assert.equal(d.slug, null);
 });
+
+test("reads a card's picture from its Pulse page's link-preview tags", () => {
+  const page = '<head><meta property="og:title" content="Jolteon"><meta property="og:image" content="https://img.pulsetcg.io/cards/images/s8b_jp/Jolteon_193_184.webp"></head>';
+  assert.equal(K.ogImageOf(page), 'https://img.pulsetcg.io/cards/images/s8b_jp/Jolteon_193_184.webp');
+  assert.equal(K.ogImageOf('<meta property="og:image" content="https://evil.example/x.webp">'), null, "only Pulse's image host");
+  assert.equal(K.ogImageOf('<html></html>'), null);
+  assert.equal(K.ogImageOf(null), null);
+});

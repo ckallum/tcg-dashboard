@@ -134,6 +134,19 @@ handle('camera:ask', async () => (process.platform === 'darwin' ? systemPreferen
 handle('camera:openSettings', () => shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_Camera'));
 // Sold prices you type in for a raw card (from Ungraded, say); each call answers with all of the card's, oldest first.
 handle('own:list', (cardId) => store.ownPrices(String(cardId)));
+// Card pictures. Pulse's connector has none, so a card found by search gets the picture its public Pulse page names
+// for link previews (robots.txt allows fetching it): one plain request per card, without the website login, kept for
+// the rest of the run here and with the lookup in the window.
+const pictures = new Map();
+const PICTURE_AGENT = 'TCGPortal/0.1 (+https://ckallum.com/tcg-dashboard/)';
+handle('pulse:image', async (slug) => {
+  if (typeof slug !== 'string' || !/^[a-z0-9-]{1,200}$/i.test(slug)) throw new Error('Not a Pulse card page');
+  if (pictures.has(slug)) return pictures.get(slug);
+  const res = await fetch(`https://pulsetcg.io/cards/${slug}`, { headers: { 'User-Agent': PICTURE_AGENT }, signal: AbortSignal.timeout(10000) });
+  const url = res.ok ? K.ogImageOf(await res.text()) : null;
+  pictures.set(slug, url);
+  return url;
+});
 // Similar cards' raw and PSA prices, for estimating a raw price the card lacks from its slab prices.
 handle('pulse:pairs', (match, rarity, grade, condition, value) => {
   if (!match || typeof match.product_id !== 'string') throw new Error('A card match is needed');

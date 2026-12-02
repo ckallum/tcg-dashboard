@@ -288,7 +288,12 @@ button:focus-visible, [role="button"]:focus-visible { outline: 2px solid var(--a
 .steps .n { font-weight: 600; color: var(--accent-deep); }
 
 .card-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 18px; align-items: start; }
-.card-img { width: 72px; height: 100px; border-radius: 6px; object-fit: cover; background: var(--paper-2); border: 1px solid var(--line); }
+/* Pulse's pictures are 320 x 447, sharp at this size on a Retina screen. */
+.card-img { width: 160px; height: 224px; border-radius: 8px; object-fit: cover; background: var(--paper-2); border: 1px solid var(--line); }
+img.card-img { cursor: zoom-in; transition: transform var(--fast) var(--ease); }
+img.card-img:hover { transform: scale(1.02); }
+.card-big { display: block; width: 100%; max-width: 320px; height: auto; margin: 4px auto 0; border-radius: 12px; } /* the picture's own width, inside the 400px dialog */
+.chip.more { color: var(--muted); border-style: dashed; }
 .card-name { font-size: 24px; font-weight: 600; line-height: 1.15; letter-spacing: -0.015em; }
 .card-sub { color: var(--ink-2); margin-top: 4px; font-size: 13px; }
 .card-meta { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; margin-top: 8px; font-size: 12.5px; }

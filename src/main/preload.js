@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld('api', {
   details: call('pulse:details'),
   history: call('pulse:history'),
   pairs: call('pulse:pairs'), // similar cards' prices, for estimating a missing raw price
+  cardImage: call('pulse:image'), // a card's picture, from its Pulse page
   fx: call('fx:get'),
   captureSources: call('capture:sources'),
   captureWindow: call('capture:window'),
