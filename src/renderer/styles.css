@@ -366,6 +366,9 @@ img.card-img:hover { transform: scale(1.02); }
 .buy-psa { border-top: 1px solid var(--line); padding-top: 14px; }
 .buy-psa-line { margin: 6px 0; font-size: 13px; line-height: 1.55; color: var(--ink-2); }
 .tiers.estimate { max-width: 620px; margin-top: 4px; }
+.psa-mini { border-collapse: collapse; font-size: 13px; margin: 6px 0 4px; }
+.psa-mini td { padding: 4px 18px 4px 0; white-space: nowrap; }
+.est-label { margin-top: 14px; }
 
 /* Where to grade? */
 .where-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
@@ -510,6 +513,7 @@ img.card-img:hover { transform: scale(1.02); }
 .price-trend.up { color: var(--teal); }
 .price-trend.down { color: var(--red); }
 .price-trend.flat { color: var(--ink-2); }
+.price-trend .thin { color: var(--amber); }
 .series { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 12px; }
 .series-chip {
   display: inline-flex; align-items: baseline; gap: 5px; border: 1px solid var(--line-2); background: var(--card); color: var(--ink-2);

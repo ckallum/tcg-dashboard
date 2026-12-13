@@ -910,18 +910,16 @@ function priceBlock({ label, chosen, details, match }) {
   let title = `${name} label price`;
   let note;
   if (label.from === 'own') {
-    note = `Your ${state.condition === 'mint' ? 'NM ' : ''}sold price, ${money(label.own.gbp)} on ${fmtDate(label.own.day)}, rounded`
-      + (pulse ? `. Pulse: ${money(pulse)}` : '');
+    note = [`Yours ${money(label.own.gbp)}`, fmtDate(label.own.day), pulse ? `Pulse ${money(pulse)}` : null].filter(Boolean).join(' · ');
   } else if (label.from === 'estimate') {
     cls += ' fallback';
     title = `${name} label price, estimated`;
-    const parts = label.estimate.parts;
-    note = `${label.asNm ? "NM's estimate: s" : 'S'}imilar cards sell raw for ${parts.map((p) => `${pct(p.share)} of PSA ${p.grade}`).join(' and ')}. Pulse has no ${soldAs} price.`;
+    note = [label.asNm ? 'As NM' : null, ...label.estimate.parts.map((p) => `${pct(p.share)} of PSA ${p.grade}`)].filter(Boolean).join(' · ');
   } else if (label.from === 'ebay') {
     note = `Median of ${plural(chosen.basis, `${state.condition === 'mint' ? 'NM ' : ''}eBay sale`)}`
       + (chosen.basis > 1 ? ` · ${wholeGbp(chosen.low)} to ${wholeGbp(chosen.high)}` : '');
   } else if (label.from === 'pulse') {
-    note = `Pulse's ${soldAs} market price, rounded`;
+    note = `Pulse ${money(pulse)}`;
   } else {
     cls += ' none';
     title = name;
@@ -967,14 +965,14 @@ function onBuyInput() {
   saveLookup();
 }
 
-/** Why a condition has no label price, and what would give it one. */
+/** Why a condition has no label price, in a few words. */
 function noPriceNote(details, cond) {
   const grades = G.CONDITION_GRADES[cond];
-  if (!grades) return 'Pulse has no price for this yet.';
-  if (estimating(details, cond)) return 'No price on Pulse. Estimating one from its PSA prices\u2026';
+  if (!grades) return 'No Pulse price';
+  if (estimating(details, cond)) return 'No Pulse price · estimating from PSA\u2026';
   const slabs = slabsOf(details);
-  if (!grades.some((g) => slabs[g].value)) return `No price on Pulse. Add a PSA ${grades.join(' or ')} price under Numbers, on the Grade page, to estimate one.`;
-  return `No price on Pulse, and too few similar cards with PSA ${grades.join(' or ')} prices to estimate one.`;
+  if (!grades.some((g) => slabs[g].value)) return `No Pulse price · no PSA ${grades.join(' or ')} to go by`;
+  return 'No Pulse price · too few similar cards to estimate';
 }
 
 /** The form that takes a sold price you found for the condition on screen (Mint shares NM's). */
@@ -1003,7 +1001,7 @@ function ownForm(label, soldAs) {
       h('button', { class: 'btn small primary', type: 'submit' }, 'Use'),
       h('button', { class: 'btn ghost small', type: 'button', onclick: closeOwn }, 'Cancel')),
     own ? h('button', { class: 'link-btn', type: 'button', onclick: clearOwn }, "Go back to Pulse's price") : null,
-    h('p', { class: 'own-hint' }, `Used for ${C.OWN_DAYS} days and saved with the card's price record.`));
+    h('p', { class: 'own-hint' }, `Kept ${C.OWN_DAYS} days.`));
 }
 
 function editOwn() {
@@ -1061,8 +1059,9 @@ async function changeOwn(write, done) {
 function marketHint(details, key, sales) {
   const m = details.market && details.market[key];
   if (m && m.change30 !== null) {
-    const sold = m.sales30 === null ? '' : ` · ${plural(m.sales30, 'sale')}`;
-    return h('div', { class: `price-trend ${T.changeDirection(m.change30)}` }, `${T.changeLabel(m.change30)} in 30 days${sold}`);
+    const thin = m.sales30 !== null && m.sales30 < 2;
+    return h('div', { class: `price-trend ${T.changeDirection(m.change30)}` }, `${T.changeLabel(m.change30)} in 30 days`,
+      m.sales30 === null ? null : [' · ', h('span', { class: thin ? 'thin' : null, title: thin ? 'The price rests on under 2 sales in 30 days' : null }, plural(m.sales30, 'sale'))]);
   }
   const p = T.periodMedians(sales, asOfTime(details), 30);
   if (p.change === null) return null;
@@ -1180,7 +1179,7 @@ function renderWhere(v) {
     fill($('verdict'), h('b', null, title), ' ', text);
   };
   if (!grades) {
-    say('none', `${name} isn't judged for grading.`, 'Grades are mapped for Mint, NM and LP: press 1, 2 or 3.');
+    say('none', `No grades for ${name}`, '\u00b7 only Mint, NM and LP');
     fill($('where-cards'));
     return;
   }
@@ -1189,23 +1188,18 @@ function renderWhere(v) {
   const cmp = G.compareCompanies(checks);
   const days = (check) => `${check.days.replace('-', '–')} days`;
   const nameOf = (company) => G.COMPANIES[company].name;
-  const summary = (company) => {
-    const check = checks[company];
-    const at = check.grades.map((g) => (check.profit[g] === null ? `no ${nameOf(company)} ${g} price` : `${nameOf(company)} ${g} ${signedWhole(check.profit[g])}`));
-    return h('span', { class: 'nw' }, `${at.join(', ')} (${check.tier}, ${money(check.fee)}, ${days(check)})`);
-  };
   const raw = checks.psa.raw;
-  if (raw === null) say('none', `No raw ${name} price.`, 'Type one under Your price, or under Numbers on the right.');
-  else if (cmp.verdict === 'unknown') say('none', `No PSA or ACE ${low}–${high} prices for this card.`, 'Type what you find on Card Ladder or Pulse under Numbers, on the right.');
+  if (raw === null) say('none', `No raw ${name} price`, '');
+  else if (cmp.verdict === 'unknown') say('none', `No PSA or ACE ${low}\u2013${high} prices`, '');
   else {
     const best = cmp.best && nameOf(cmp.best);
     const [cls, title] = {
-      worth: ['good', `Grade it with ${best}.`],
-      'top-only': ['maybe', `Only worth it if it gets ${best} ${high}.`],
-      not: ['bad', 'Not worth grading.'],
+      worth: ['good', `Grade with ${best}`],
+      'top-only': ['maybe', `Only at ${best} ${high}`],
+      not: ['bad', 'Not worth grading'],
     }[cmp.verdict];
-    const ahead = cmp.by ? ` ${best} makes ${wholeGbp(cmp.by)} more a grade.` : '';
-    say(cls, title, `${name} usually comes back ${low}–${high}. Against ${money(raw)} raw, after fees: `, summary('psa'), '; ', summary('ace'), `.${ahead}`);
+    const other = nameOf(cmp.best === 'psa' ? 'ace' : 'psa');
+    say(cls, title, [`against ${money(raw)} raw`, cmp.by ? `+${wholeGbp(cmp.by)} a grade over ${other}` : null].filter(Boolean).map((t) => `\u00b7 ${t}`).join(' '));
   }
   fill($('where-cards'), Object.keys(checks).map((company) => {
     const check = checks[company];
@@ -1232,21 +1226,24 @@ function renderBuy(v) {
   const value = v.label.value;
   const margin = pct(state.margin);
   const check = C.buyCheck({ ask: state.buy.ask, extra: state.buy.extra, value, margin: state.margin });
-  const of = `the ${name} price of ${money(value)}`;
-  const caveat = v.label.from === 'estimate' ? ` The ${name} price is an estimate from its PSA prices, below.`
-    : v.label.from === 'pulse' && priceOf(v.details, pricedAs(cond)).lowData ? ` Pulse's ${name} price rests on under 2 sales in 30 days; the PSA prices below are a check on it.` : '';
   let say;
-  if (!check) say = ['none', `No ${name} price to check against.`, ` ${noPriceNote(v.details, cond)}`];
-  else if (check.verdict === null) say = ['none', `Pay up to ${money(check.maxPay)}`, ` for a ${margin} margin on ${of}${state.buy.extra > 0 ? `, after ${money(state.buy.extra)} postage and fees` : ''}. Type the asking price to check it.${caveat}`];
-  else if (check.verdict === 'buy') say = ['good', 'Buy.', ` ${money(check.allIn)} all in is ${money(check.diff)} under ${of}: a ${pct(check.kept)} margin, against your ${margin}.${caveat}`];
-  else if (check.verdict === 'thin') say = ['maybe', 'Thin margin.', ` ${money(check.allIn)} all in is ${money(check.diff)} under ${of}, a ${pct(check.kept)} margin. Pay up to ${money(check.maxPay)} for ${margin}.${caveat}`];
-  else say = ['bad', 'Pass.', ` ${money(check.allIn)} all in is ${money(-check.diff)} over ${of}. Pay up to ${money(check.maxPay)} for a ${margin} margin.${caveat}`];
+  if (!check) say = ['none', `No ${name} price`, ''];
+  else if (check.verdict === null) say = ['none', `Pay up to ${money(check.maxPay)}`, ` · ${margin} margin`];
+  else {
+    const facts = [
+      state.buy.extra > 0 ? `${money(check.allIn)} all in` : null,
+      `${money(Math.abs(check.diff))} ${check.diff >= 0 ? 'under' : 'over'}`,
+      check.verdict === 'pass' ? null : `${pct(check.kept)} margin`,
+      check.verdict === 'buy' ? null : `up to ${money(check.maxPay)} for ${margin}`,
+    ].filter(Boolean);
+    say = [{ buy: 'good', thin: 'maybe', pass: 'bad' }[check.verdict], { buy: 'Buy', thin: 'Thin margin', pass: 'Pass' }[check.verdict], ` · ${facts.join(' · ')}`];
+  }
   $('buy-verdict').className = `verdict ${say[0]}`;
   fill($('buy-verdict'), h('b', null, say[1]), say[2]);
 
   const asked = state.buy.ask > 0;
   fill($('buy-table'),
-    h('thead', null, h('tr', null, ['Condition', 'Price', asked ? 'Against your price' : null, `Pay up to, for ${margin}`].filter(Boolean).map((t) => h('th', null, t)))),
+    h('thead', null, h('tr', null, ['Condition', 'Price', asked ? 'Against ask' : null, `Max for ${margin}`].filter(Boolean).map((t) => h('th', null, t)))),
     h('tbody', null, UI_CONDITIONS.map((c) => {
       const l = v.labels[c];
       const k = C.buyCheck({ ask: state.buy.ask, extra: state.buy.extra, value: l.value, margin: state.margin });
@@ -1275,20 +1272,19 @@ function renderBuyPsa(v) {
   const slabs = v.slabsBy.psa;
   const [high, low] = grades;
   const raw = v.label.value;
-  const priced = grades.filter((g) => slabs[g].value);
-  const prices = grades.map((g) => (slabs[g].value ? `PSA ${g} ${money(slabs[g].value)}${slabs[g].source === 'own' ? ' (yours)' : ''}` : `no PSA ${g} price`)).join(', ');
   const estimated = v.label.from === 'estimate';
   const estimate = estimated ? v.label.estimate : estimateFor(v.details, cond);
-  const share = !estimated && raw && priced.length ? ` The ${name} price is ${priced.map((g) => `${pct(raw / slabs[g].value)} of the PSA ${g}`).join(' and ')}.` : '';
   fill($('buy-psa'),
-    h('h3', { class: 'label' }, `As a PSA ${low}–${high}`),
-    h('p', { class: 'buy-psa-line' }, `${name} usually grades PSA ${low}–${high}: ${prices}.${share}`),
+    h('h3', { class: 'label' }, `As a PSA ${low}\u2013${high}`),
+    h('table', { class: 'psa-mini' },
+      h('tbody', null, grades.map((g) => h('tr', null,
+        h('td', null, h('b', null, `PSA ${g}`)),
+        h('td', null, slabs[g].value ? [money(slabs[g].value), slabs[g].source === 'own' ? h('span', { class: 'muted' }, ' yours') : null] : h('span', { class: 'muted' }, 'no price')),
+        h('td', { class: 'muted' }, !estimated && raw && slabs[g].value ? `${name} is ${pct(raw / slabs[g].value)} of it` : ''))))),
     estimate ? [
-      h('p', { class: 'buy-psa-line' }, estimated
-        ? `Pulse has no raw ${C.GRADE_LABELS[pricedAs(cond)]} price, so it's estimated: the PSA price times the share of it similar cards' raw copies sell for.${v.label.asNm ? " Too few similar cards have PSA 10 or 9 prices to estimate Mint from, so it's priced as NM." : ''}`
-        : `From similar cards' PSA and raw prices, it would be ${money(estimate.value)}:`),
+      h('h3', { class: 'label est-label' }, estimated ? `${name} estimate` : `Similar cards: ${money(estimate.value)}`),
       estimateTable(v, estimate),
-    ] : estimating(v.details, cond) ? h('p', { class: 'buy-psa-line muted' }, 'Checking similar cards…') : null);
+    ] : estimating(v.details, cond) ? h('p', { class: 'buy-psa-line muted' }, 'Checking similar cards\u2026') : null);
 }
 
 /** An estimate's workings: each PSA price times its share, the similar cards behind the share, and their mean. */
@@ -1300,7 +1296,7 @@ function estimateTable(v, estimate) {
     h('tbody', null,
       estimate.parts.map((p) => h('tr', null,
         h('td', null, `PSA ${p.grade} ${money(p.slab)}${p.own ? ' (yours)' : ''} × ${pct(p.share)}`,
-          h('span', { class: 'sub' }, `The middle share of ${p.n} ${where(p)}, with PSA ${p.grade}s at ${wholeGbp(p.low)}–${wholeGbp(p.high)}`)),
+          h('span', { class: 'sub' }, `Median of ${p.n} ${where(p)} · PSA ${p.grade}s ${wholeGbp(p.low)}\u2013${wholeGbp(p.high)}`)),
         h('td', null, money(p.value)))),
       estimate.parts.length > 1 ? h('tr', null, h('td', null, h('b', null, 'Their mean')), h('td', null, h('b', null, money(estimate.value)))) : null));
 }
@@ -1356,7 +1352,7 @@ function renderMarket(v) {
   fill($('panel-market'),
     h('div', { class: 'panel-block' },
       h('h3', { class: 'panel-title' }, 'Pulse market'),
-      h('p', { class: 'panel-sub' }, 'Prices from recent sales, in GBP. ↗ opens that grade\'s sales on Card Ladder, in your browser.'),
+      h('p', { class: 'panel-sub' }, 'GBP, from recent sales. \u2197 Card Ladder sales.'),
       h('table', { class: 'market-table' },
         h('thead', null, h('tr', null, ['Grade', 'Price', '7 days', '30 days', 'Sold 30d', ''].map((t) => h('th', null, t)))),
         h('tbody', null,
@@ -1417,7 +1413,7 @@ function renderGrading(v) {
   fill($('panel-grading'),
     h('div', { class: 'panel-block' },
       h('h3', { class: 'panel-title' }, 'Your numbers'),
-      h('p', { class: 'panel-sub' }, "Where to grade and the ladder use these. The links open sales in your browser: Card Ladder for every grade, Ungraded for raw copies, and each slab's Pulse page, whose Other marketplaces tab lists its Alt, Goldin and Fanatics Collect sales. A price you type in is kept with the card for 30 days and used in place of Pulse's."),
+      h('p', { class: 'panel-sub' }, `Pulse's unless you type one. Typed prices last ${C.OWN_DAYS} days.`),
       h('div', { class: 'inputs' },
         field('raw', rawName, { own: 'Yours', ebay: 'eBay', estimate: 'Estimate' }[v.label.from] || 'Pulse', [
           cardLadder(pricedAs(state.condition), rawName),
@@ -1493,8 +1489,8 @@ function renderTiers(v) {
     return h('div', { class: 'panel-block' },
       h('h3', { class: 'panel-title' }, co.via ? `${co.name}, through ${co.via}` : co.name),
       h('p', { class: 'panel-sub' }, company === 'psa'
-        ? `5% off. Highlighted: the cheapest tier whose cap covers the PSA ${grades[0]} value.`
-        : `Highlighted: the cheapest tier you can use. Core and Value are for AceSelect members${state.aceSelect ? '' : '; tick ACE Select member under Where to grade if you are one'}.`),
+        ? `5% off · highlighted: cheapest cap over PSA ${grades[0]}`
+        : `Highlighted: cheapest you can use · Core and Value need AceSelect`),
       h('table', { class: 'tiers' },
         h('thead', null, h('tr', null, h('th', null, 'Tier'), grades.map((g) => h('th', null, `${co.name} ${g}`)))),
         h('tbody', null, rows.map((t) => h('tr', {
@@ -1505,7 +1501,7 @@ function renderTiers(v) {
         grades.map((g) => h('td', null, signed(t.profit[g]))))))));
   };
   fill($('panel-tiers'),
-    h('p', { class: 'panel-sub tiers-lede' }, `Profit after each tier's fee for ${COND_NAME[cond]}, which usually comes back ${gradeRange(grades)}, against ${money(raw)} raw.`),
+    h('p', { class: 'panel-sub tiers-lede' }, `${COND_LABEL[cond]} (${gradeRange(grades)}) against ${money(raw)} raw, after each fee.`),
     table('psa'),
     table('ace'),
     h('p', { class: 'footnote' }, `Fees exclude postage and insurance. PSA caps converted at $1 = £${state.fx.rate.toFixed(3)}. ACE's prices are from acegrading.com on 30 November 2026; it lists no value caps, but its compensation cover differs by tier. The same grades are assumed for both, though ACE's standards may not match PSA's.`));
@@ -1647,7 +1643,7 @@ function renderTrends(v) {
             class: state.trendPeriod === k ? 'on' : null,
             onclick: () => setPeriod(k),
           }, text)))),
-      h('p', { class: 'panel-sub' }, "Pulse's market price, week by week. Hover the line for a week's price."),
+      h('p', { class: 'panel-sub' }, "Pulse's weekly price."),
       h('div', { class: 'series', role: 'radiogroup', 'aria-label': 'Grade to chart' },
         series.map((x) => h('button', {
           type: 'button',
@@ -1666,7 +1662,7 @@ function renderTrends(v) {
         fact('Sold, 30 days', m && m.sales30 !== null ? String(m.sales30) : '–'))),
     h('div', { class: 'panel-block' },
       h('h3', { class: 'panel-title' }, 'Every grade'),
-      h('p', { class: 'panel-sub' }, `How each grade has moved over ${year ? 'the year' : '3 months'}. Click a row to chart it.`),
+      h('p', { class: 'panel-sub' }, `Over ${year ? 'the year' : '3 months'}.`),
       gradeTable(v, series, sel.key, days)));
 }
 

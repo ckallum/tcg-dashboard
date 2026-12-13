@@ -102,6 +102,11 @@ app.on('browser-window-created', (_event, win) => {
       buy.table = await run(`[...document.querySelectorAll('#buy-table tbody tr')].map((r) => r.textContent)`);
       buy.psa = await run(`document.querySelector('#buy-psa').textContent`);
       await run(`$('buy-ask').value = ''; $('buy-extra').value = ''; onBuyInput(); true;`);
+      // A price on 1 sale in 30 days: the count turns amber instead of a sentence saying so.
+      await run(`{ const d = current().details; d.market.nm = { ...d.market.nm, sales30: 1 }; render(); } true;`);
+      await shot('2g-thin.png');
+      buy.thin = { note: await run(`document.querySelector('.price-trend').textContent`), amber: await run(`Boolean(document.querySelector('.price-trend .thin'))`), verdict: await run(`document.querySelector('#buy-verdict').textContent`) };
+      await run(`{ const d = current().details; d.market.nm = { ...d.market.nm, sales30: 2 }; render(); } true;`);
       // The Grade page: PSA against ACE for NM, the ladder both ways, and the tiers.
       await run(`showPage('grade'); true;`);
       await shot('2d-grade.png');
