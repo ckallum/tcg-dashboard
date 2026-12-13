@@ -62,7 +62,7 @@ A sold price you typed in for the card's condition also sets that row's label pr
 
 To pair them, click **Whatnot link** (top right) in TCG Portal, copy the pairing code, and paste it under **TCG Portal link** in the script's panel. TCG Portal listens on `127.0.0.1:47616`, so only your Mac can reach it, and refuses any call without the code; it sends no cross-site headers, so web pages can't read its answers either. **New code** unpairs the script until you paste the new one. TCG Portal has to be open, and connected to Pulse, for the script to get prices.
 
-The routes, all JSON with an `X-Comps-Token` header: `GET /v1/ping`, `POST /v1/search` `{ text }`, `POST /v1/card` `{ match, grade, listing }`, `POST /v1/nm` `{ productIds }`, `POST /v1/purchase` and `POST /v1/open` `{ lookupId }`. They're in `src/main/main.js`; the server is `src/main/link.js`.
+The routes, all JSON with an `X-Comps-Token` header: `GET /v1/ping`, `POST /v1/search` `{ text }`, `POST /v1/card` `{ match, grade, listing }`, `POST /v1/nm` `{ productIds }`, `POST /v1/history` `{ productId, grade, period }`, `POST /v1/purchase` and `POST /v1/open` `{ lookupId }`. They're in `src/main/main.js`; the server is `src/main/link.js`.
 
 ## Your data
 

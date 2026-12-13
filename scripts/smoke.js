@@ -162,6 +162,8 @@ app.on('browser-window-created', (_event, win) => {
         ping: await linkCall('GET', '/v1/ping'),
         wrongCode: await linkCall('GET', '/v1/ping', null, 'not-the-code'),
         cardWithoutPulse: await linkCall('POST', '/v1/card', { match, grade: 'nm', listing: { title: 'Light Dragonite NM', url: 'https://www.whatnot.com/live/abc' } }),
+        historyWithoutPulse: await linkCall('POST', '/v1/history', { productId: match.product_id, grade: 'psa9' }),
+        historyBadGrade: await linkCall('POST', '/v1/history', { productId: match.product_id, grade: 'psa11' }),
         purchase: await linkCall('POST', '/v1/purchase', {
           kind: 'card', productId: match.product_id, name: 'Light Dragonite', set: match.set_name, number: match.card_number, language: 'Japanese',
           grade: 'nm', priceGbp: 98.4, listing: 'Light Dragonite No.149 Neo Destiny NM', url: 'https://www.whatnot.com/live/abc',

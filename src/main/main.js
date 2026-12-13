@@ -259,6 +259,22 @@ const LINK_ROUTES = {
     return Object.fromEntries(ids.map((id, i) => [id, nm[raws[i]] ?? null]));
   },
 
+  /**
+   * Pulse's weekly price for a card at one grade, for the script's chart: { productId, grade, period } -> [{ date, value }].
+   * - productId: any of the card's Pulse ids. grade: a raw condition (charted as the raw card, which Pulse prices as NM)
+   *   or a slab grade. period: '90d', or '1y' (the default). Values are GBP; weeks without sales come as 0.
+   * - The points go into the price record, as the app's own Trends tab does.
+   */
+  'POST /v1/history': async ({ productId, grade, period }) => {
+    if (typeof productId !== 'string' || !productId.startsWith('card:')) throw new link.LinkError('A card id is needed', 400);
+    if (!C.GRADES.includes(grade)) throw new link.LinkError('Not a grade TCG Portal prices', 400);
+    const slab = C.SLABS[grade];
+    const id = slab ? C.withGrade(productId, slab[0], slab[1]) : C.withGrade(productId, null, null);
+    const points = await viaConnector(() => connector.history(id, period === '90d' ? '90d' : '1y'));
+    quietly(() => store.recordPrices(C.withGrade(productId, null, null), K.gradeKeyOf(id), points, 'pulse-history'));
+    return points;
+  },
+
   /** A purchase from the script: see store.addPurchase; source is always 'whatnot'. */
   'POST /v1/purchase': (p) => {
     const purchase = store.addPurchase({ ...p, source: 'whatnot' });
